@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -32,11 +33,25 @@ class Settings(BaseSettings):
     gemini_model: str = Field(default="gemini-helium")
     gemini_live_model: str = Field(default="gemini-live-1")
     gemini_api_version: str = Field(default="v1beta")
+    # Optional secondary live Gemini Interactions API key/model (gemini-4-hydrogen resilience path).
+    gemini_interactions_api_key: str | None = Field(default=None)
+    gemini_interactions_model: str = Field(default="gemini-4-hydrogen")
 
     # Optional Google Cloud persistence.
+    storage_mode: Literal["auto", "gcp", "local"] = Field(
+        default="auto",
+        validation_alias=AliasChoices("STORAGE_BACKEND"),
+    )
     google_cloud_project: str | None = Field(default=None)
-    gcs_bucket: str | None = Field(default=None)
+    gcs_bucket: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("GCS_BUCKET_NAME", "GCS_BUCKET"),
+    )
     firestore_collection: str = Field(default="sessions")
+    firestore_database: str = Field(
+        default="(default)",
+        validation_alias=AliasChoices("FIRESTORE_DATABASE"),
+    )
 
     # Optional OpenFDA API key for higher rate limits.
     fda_api_key: str | None = Field(default=None)
@@ -50,7 +65,15 @@ class Settings(BaseSettings):
     )
     ephemeral_ttl_seconds: int = Field(default=1800, ge=60)
     max_upload_bytes: int = Field(default=10 * 1024 * 1024, ge=1024)
+    max_total_upload_bytes: int = Field(default=25 * 1024 * 1024, ge=1024)
     hitl_confidence_threshold: float = Field(default=0.85, ge=0.0, le=1.0)
+
+    # Per-IP rate limiting for live Gemini endpoints (0 disables limiting).
+    rate_limit_per_minute: int = Field(
+        default=20,
+        ge=0,
+        validation_alias=AliasChoices("RATE_LIMIT_PER_MINUTE"),
+    )
 
     # Networking & CORS (accepts JSON array or comma-separated string via ALLOWED_ORIGINS).
     cors_origins: str | list[str] = Field(
@@ -59,6 +82,8 @@ class Settings(BaseSettings):
             "http://127.0.0.1:5173",
             "http://localhost:8080",
             "http://127.0.0.1:8080",
+            "https://rxbridge-ai-897211380135.asia-south1.run.app",
+            "https://rxbridge-ai-c7w5cy2f4q-el.a.run.app",
         ],
         validation_alias=AliasChoices("CORS_ORIGINS", "ALLOWED_ORIGINS"),
     )
@@ -75,17 +100,34 @@ class Settings(BaseSettings):
         key = (self.google_api_key or self.gemini_api_key or "").strip()
         return key or None
 
+    def sync_api_key_env(self) -> None:
+        """Set GOOGLE_API_KEY when unset so google-adk sees the credential.
+
+        Does not mirror back into GEMINI_API_KEY to avoid duplicate-env warnings.
+        Never prints or logs the key value.
+        """
+        key = self.active_api_key
+        if not key:
+            return
+        os.environ.setdefault("GOOGLE_API_KEY", key)
+
     @property
     def mode(self) -> Literal["live", "demo"]:
         return "live" if self.active_api_key else "demo"
 
     @property
     def storage_backend(self) -> Literal["firestore", "sqlite"]:
+        if self.storage_mode == "local":
+            return "sqlite"
+        if self.storage_mode == "gcp":
+            return "firestore"
         project = (self.google_cloud_project or "").strip()
         return "firestore" if project else "sqlite"
 
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
-    """Return cached runtime settings."""
-    return Settings()
+    """Return cached runtime settings and synchronize API key env vars."""
+    settings = Settings()
+    settings.sync_api_key_env()
+    return settings

@@ -1,33 +1,59 @@
-# Cloud Build CI/CD pipeline for RxBridge AI (Artifact Registry + Cloud Run).
+# 4-stage Cloud Build CI/CD pipeline for RxBridge AI:
+#   Stage 1: Backend pytest (including 18-case deterministic AI eval suite)
+#   Stage 2: Frontend type-check, production build, and Vitest suite
+#   Stage 3: Docker image build and push to Artifact Registry
+#   Stage 4: Cloud Run deploy with /health probes, scaling bounds, and GCP storage
 #
 # Notes:
-# 1. For manual runs (`gcloud builds submit --config cloudbuild.yaml`), pass a
-#    tag value explicitly because SHORT_SHA is populated only by Git triggers:
-#    gcloud builds submit --config cloudbuild.yaml --substitutions=SHORT_SHA=manual --project=$PROJECT_ID .
-# 2. Ensure the Artifact Registry Docker repository (${_REPO}) exists in
-#    ${_REGION} before running this pipeline.
-# 3. To enable live Gemini 4 Vision, ADK Google Search, and Gemini Live voice,
-#    store GOOGLE_API_KEY in Secret Manager and add:
-#      --set-secrets=GOOGLE_API_KEY=${_GEMINI_SECRET}:latest
-#    to the deploy step args below, and grant the Cloud Run runtime service
-#    account roles/secretmanager.secretAccessor on that secret.
-# 4. To switch storage from SQLite + local disk to Cloud Firestore + GCS, add
-#    GOOGLE_CLOUD_PROJECT=$PROJECT_ID and GCS_BUCKET=${_GCS_BUCKET} via
-#    --set-env-vars on the deploy step.
+# 1. For manual runs, pass --region and SHORT_SHA explicitly:
+#    gcloud builds submit --config cloudbuild.yaml --region=asia-south1 --substitutions=SHORT_SHA=manual --project=gemini-sprints26hyd-1338 .
+# 2. Probes target /health because Cloud Run GFE reserves /healthz on *.run.app.
+# 3. Secret Manager secret ${_GEMINI_SECRET} maps to GEMINI_API_KEY.
 
 substitutions:
   _REGION: asia-south1
-  _REPO: rxbridge
+  _REPO: cloud-run-source-deploy
   _SERVICE: rxbridge-ai
-  _GEMINI_SECRET: ""
-  _GCS_BUCKET: ""
+  _GEMINI_SECRET: gemini-api-key
+  _STORAGE_BACKEND: gcp
+  _GCS_BUCKET_NAME: rxbridge-uploads-gemini-sprints26hyd-1338
+  _FIRESTORE_DATABASE: "(default)"
+  _ALLOWED_ORIGINS: "https://rxbridge-ai-897211380135.asia-south1.run.app,https://rxbridge-ai-c7w5cy2f4q-el.a.run.app"
   _EPHEMERAL_TTL_SECONDS: "1800"
+  _RATE_LIMIT_PER_MINUTE: "20"
   _GEMINI_MODEL: gemini-helium
   _GEMINI_LIVE_MODEL: gemini-live-1
 
 steps:
+  # Stage 1: Backend unit, integration, security, and deterministic AI evals
+  - name: python:3.13-slim
+    id: stage-1-backend-pytest
+    entrypoint: sh
+    args:
+      - -ec
+      - |
+        pip install --no-cache-dir -r backend/requirements-dev.txt
+        STORAGE_BACKEND=local GOOGLE_API_KEY= GEMINI_API_KEY= pytest -v tests/
+
+  # Stage 2: Frontend strict TypeScript, Vite build, and Vitest suite
+  - name: node:22-slim
+    id: stage-2-frontend-checks
+    dir: frontend
+    entrypoint: sh
+    args:
+      - -ec
+      - |
+        npm ci
+        npx tsc --noEmit
+        npm run build
+        npx vitest run
+
+  # Stage 3: Build and push container image to Artifact Registry
   - name: gcr.io/cloud-builders/docker
-    id: build-image
+    id: stage-3-docker-build
+    waitFor:
+      - stage-1-backend-pytest
+      - stage-2-frontend-checks
     args:
       - build
       - --tag
@@ -37,19 +63,27 @@ steps:
       - .
 
   - name: gcr.io/cloud-builders/docker
-    id: push-sha-tag
+    id: stage-3-docker-push-sha
+    waitFor:
+      - stage-3-docker-build
     args:
       - push
       - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:$SHORT_SHA
 
   - name: gcr.io/cloud-builders/docker
-    id: push-latest-tag
+    id: stage-3-docker-push-latest
+    waitFor:
+      - stage-3-docker-build
     args:
       - push
       - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:latest
 
+  # Stage 4: Deploy to Cloud Run with probes, scaling bounds, and GCP persistence
   - name: gcr.io/google.com/cloudsdktool/cloud-sdk
-    id: deploy-cloud-run
+    id: stage-4-deploy-cloud-run
+    waitFor:
+      - stage-3-docker-push-sha
+      - stage-3-docker-push-latest
     entrypoint: gcloud
     args:
       - run
@@ -60,13 +94,18 @@ steps:
       - --project=$PROJECT_ID
       - --platform=managed
       - --port=8080
-      - --no-invoker-iam-check
+      - --allow-unauthenticated
+      - --session-affinity
+      - --cpu-boost
+      - --memory=1Gi
+      - --timeout=300
+      - --min-instances=0
+      - --max-instances=5
+      - --startup-probe=httpGet.path=/health,httpGet.port=8080,initialDelaySeconds=0,periodSeconds=5,timeoutSeconds=3,failureThreshold=12
+      - --liveness-probe=httpGet.path=/health,httpGet.port=8080,periodSeconds=30,timeoutSeconds=3,failureThreshold=3
       - --quiet
-      - --set-env-vars=GEMINI_MODEL=${_GEMINI_MODEL},GEMINI_LIVE_MODEL=${_GEMINI_LIVE_MODEL},EPHEMERAL_TTL_SECONDS=${_EPHEMERAL_TTL_SECONDS},STATIC_DIR=/app/frontend/dist,DATA_DIR=/app/tmp_data
-      # Uncomment when Secret Manager secret is created (never hardcode API keys):
-      # - --set-secrets=GOOGLE_API_KEY=${_GEMINI_SECRET}:latest
-      # Uncomment to enable Firestore + GCS persistence instead of SQLite + local disk:
-      # - --set-env-vars=GOOGLE_CLOUD_PROJECT=$PROJECT_ID,GCS_BUCKET=${_GCS_BUCKET}
+      - --set-env-vars=^@^STORAGE_BACKEND=${_STORAGE_BACKEND}@GOOGLE_CLOUD_PROJECT=$PROJECT_ID@GCS_BUCKET_NAME=${_GCS_BUCKET_NAME}@FIRESTORE_DATABASE=${_FIRESTORE_DATABASE}@ALLOWED_ORIGINS=${_ALLOWED_ORIGINS}@GEMINI_MODEL=${_GEMINI_MODEL}@GEMINI_LIVE_MODEL=${_GEMINI_LIVE_MODEL}@EPHEMERAL_TTL_SECONDS=${_EPHEMERAL_TTL_SECONDS}@RATE_LIMIT_PER_MINUTE=${_RATE_LIMIT_PER_MINUTE}@STATIC_DIR=/app/frontend/dist@DATA_DIR=/app/tmp_data
+      - --set-secrets=GEMINI_API_KEY=${_GEMINI_SECRET}:latest
 
 images:
   - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:$SHORT_SHA

@@ -3,17 +3,16 @@ import {
   AlertOctagon,
   AlertTriangle,
   ArrowRight,
+  Check,
   CheckCircle2,
-  Clock,
+  ChevronDown,
+  ChevronUp,
+  Copy,
   Download,
   ExternalLink,
   FileCode2,
-  Moon,
-  Pill,
   Printer,
   ShieldAlert,
-  Sun,
-  Sunrise,
   Utensils,
   X,
 } from "lucide-react";
@@ -21,20 +20,25 @@ import {
   SAFETY_BANNER,
   type FhirBundle,
   type FoodRelation,
+  type GenericMapping,
+  type MoleculeLoad,
   type RiskFlag,
   type ScheduleSlotItem,
   type SessionState,
   type StripMatch,
 } from "../types/rx";
 import {
+  buildCaregiverSummaryText,
   extractSafeSearchLinks,
   formatFoodShort,
   formatIsoTime,
+  formatSlotDose,
   formatStripStatus,
   isCriticalSeverity,
   isValidExternalUrl,
   sortRisksBySeverity,
 } from "../lib/domain";
+import { PipelineTrace } from "./PipelineTrace";
 
 export interface CarePlanProps {
   session: SessionState;
@@ -71,47 +75,34 @@ function FoodBadgeIcon({ relation }: { relation: FoodRelation }) {
 function TimelineSlot({
   title,
   subtitle,
-  icon,
   items,
   isAsNeeded,
 }: {
   title: string;
   subtitle: string;
-  icon: React.ReactNode;
   items: readonly ScheduleSlotItem[];
   isAsNeeded?: boolean;
 }) {
   return (
     <div
       data-testid={`timeline-slot-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
-      className={`print-card flex flex-col rounded-2xl border p-4 ${
+      className={`print-card flex flex-col rounded-xl border p-4 ${
         isAsNeeded
-          ? "border-amber-border/70 bg-amber-fill/25"
-          : "border-border bg-surface"
+          ? "border-amber-border/70 bg-amber-fill/20"
+          : "border-border bg-canvas"
       }`}
     >
-      <div className="mb-3 flex items-center gap-2.5 border-b border-border pb-2.5">
-        <span
-          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-            isAsNeeded
-              ? "bg-amber text-canvas"
-              : "border border-border bg-canvas text-teal-dark"
-          }`}
-        >
-          {icon}
-        </span>
-        <div>
-          <h3 className="text-[0.92rem] font-semibold text-ink">{title}</h3>
-          <p className="text-[0.72rem] text-ink-subtle">{subtitle}</p>
-        </div>
+      <div className="mb-3 border-b border-border pb-2">
+        <h3 className="text-[0.92rem] font-semibold text-ink">{title}</h3>
+        <p className="text-[0.72rem] text-ink-subtle">{subtitle}</p>
       </div>
 
       {items.length === 0 ? (
-        <p className="py-4 text-center text-[0.8rem] text-ink-subtle">
+        <p className="py-3 text-[0.8rem] text-ink-subtle">
           No medicines scheduled
         </p>
       ) : (
-        <ul className="space-y-2.5">
+        <ul className="divide-y divide-border">
           {items.map((item) => {
             const isHighRisk =
               item.has_risk_flag &&
@@ -120,13 +111,7 @@ function TimelineSlot({
             return (
               <li
                 key={`${title}-${item.drug_id}`}
-                className={`rounded-xl border bg-canvas p-3 ${
-                  isHighRisk
-                    ? "border-crimson-border/60"
-                    : item.has_risk_flag
-                      ? "border-amber-border/70"
-                      : "border-border"
-                }`}
+                className="py-2.5 first:pt-0 last:pb-0"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -143,15 +128,13 @@ function TimelineSlot({
                     className={`shrink-0 rounded-md px-2 py-0.5 text-[0.72rem] font-semibold tabular-nums ${
                       isAsNeeded
                         ? "bg-amber-fill text-amber"
-                        : "bg-teal-tint text-teal-dark"
+                        : "bg-surface-muted text-ink"
                     }`}
                   >
-                    {isAsNeeded
-                      ? "PRN / Confirm"
-                      : `${item.dose_count} ${item.dose_count === 1 ? "tablet" : "tablets"}`}
+                    {formatSlotDose(item, isAsNeeded)}
                   </span>
                 </div>
-                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   <FoodBadgeIcon relation={item.food_relation} />
                   {item.has_risk_flag && (
                     <span
@@ -161,13 +144,12 @@ function TimelineSlot({
                           : "bg-amber-fill text-amber"
                       }`}
                     >
-                      <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                      Alert linked
+                      Alert
                     </span>
                   )}
                 </div>
                 {item.notes && (
-                  <p className="mt-1.5 text-[0.74rem] text-ink-muted">
+                  <p className="mt-1 text-[0.74rem] text-ink-muted">
                     {item.notes}
                   </p>
                 )}
@@ -180,9 +162,34 @@ function TimelineSlot({
   );
 }
 
-function RiskAlertCard({ flag }: { flag: RiskFlag }) {
+function RiskAlertCard({
+  flag,
+  genericMappings,
+  moleculeLoads,
+}: {
+  flag: RiskFlag;
+  genericMappings: readonly GenericMapping[];
+  moleculeLoads: readonly MoleculeLoad[];
+}) {
+  const [expanded, setExpanded] = useState(false);
   const critical = isCriticalSeverity(flag.severity);
   const searchLinks = extractSafeSearchLinks(flag.search_rendered_content);
+
+  const normalizedMols = new Set(
+    flag.involved_molecules.map((m) => m.trim().toLowerCase()),
+  );
+  const moleculeOnlyMappings = genericMappings.filter((m) =>
+    normalizedMols.has(m.generic_molecule.trim().toLowerCase()),
+  );
+  const matchingMappings =
+    normalizedMols.size > 0 && moleculeOnlyMappings.length > 0
+      ? moleculeOnlyMappings
+      : genericMappings.filter((m) => flag.involved_drug_ids.includes(m.drug_id));
+  const matchingLoads = moleculeLoads.filter((l) =>
+    normalizedMols.has(l.generic_molecule.trim().toLowerCase()),
+  );
+  const hasDoseMath =
+    matchingMappings.length > 0 || matchingLoads.length > 0;
 
   return (
     <article
@@ -309,7 +316,150 @@ function RiskAlertCard({ flag }: { flag: RiskFlag }) {
             <ExternalLink className="h-3 w-3" aria-hidden="true" />
           </a>
         ))}
+
+        {hasDoseMath && (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((prev) => !prev)}
+            data-testid={`dose-math-toggle-${flag.id}`}
+            className="no-print ml-auto inline-flex items-center gap-1 rounded-lg border border-border-strong bg-canvas px-2.5 py-1 text-[0.74rem] font-semibold text-ink transition-colors hover:border-teal hover:text-teal-dark"
+          >
+            <span>{expanded ? "Hide dose math" : "View dose math"}</span>
+            {expanded ? (
+              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </button>
+        )}
       </div>
+
+      {/* Expandable Active-Molecule Dose Math & Citations Drawer (INV-02, INV-03) */}
+      {expanded && (
+        <div
+          data-testid={`dose-math-drawer-${flag.id}`}
+          className="mt-3 rounded-xl border border-border bg-canvas p-4"
+        >
+          <p className="mb-2 text-[0.72rem] font-semibold uppercase tracking-wider text-ink-subtle">
+            Active molecule dose math
+          </p>
+
+          {/* Exact combined formula line */}
+          {matchingLoads.map((load) => {
+            const targetMol = load.generic_molecule.trim().toLowerCase();
+            const molTerms = matchingMappings
+              .filter((m) => m.generic_molecule.trim().toLowerCase() === targetMol)
+              .map((m) => {
+                const mult = m.dose_multiplier_per_day;
+                return mult !== null && mult !== undefined && mult > 0
+                  ? `${m.brand_name} x${mult}`
+                  : m.brand_name;
+              });
+            const lhs =
+              molTerms.length > 0
+                ? molTerms.join(" + ")
+                : load.source_drugs.join(" + ");
+            const totalText = `${Math.round(load.total_daily_mg).toLocaleString("en-US")} ${load.unit}`;
+            const ceilingText = load.max_safe_daily_mg
+              ? ` / ${Math.round(load.max_safe_daily_mg).toLocaleString("en-US")} ${load.unit} daily ceiling`
+              : " / day";
+
+            return (
+              <p
+                key={`formula-${load.generic_molecule}`}
+                data-testid={`dose-formula-${load.generic_molecule.toLowerCase().replace(/\s+/g, "-")}`}
+                className="mb-3 border-b border-border pb-2.5 text-[0.86rem] font-semibold tabular-nums text-ink"
+              >
+                {lhs} = {totalText}
+                {ceilingText}
+              </p>
+            );
+          })}
+
+          {matchingMappings.length > 0 && (
+            <ul className="divide-y divide-border text-[0.82rem]">
+              {matchingMappings.map((m, idx) => {
+                const strength = m.strength_mg;
+                const mult = m.dose_multiplier_per_day;
+                const daily = m.daily_dose_mg;
+                return (
+                  <li
+                    key={`${m.drug_id}-${m.generic_molecule}-${idx}`}
+                    className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
+                  >
+                    <span className="font-medium text-ink">
+                      {m.brand_name}{" "}
+                      <span className="text-ink-subtle">
+                        ({m.generic_molecule}
+                        {m.is_fdc ? ", FDC" : ""})
+                      </span>
+                    </span>
+                    <span className="tabular-nums font-semibold text-ink">
+                      {strength !== null &&
+                      strength !== undefined &&
+                      mult !== null &&
+                      mult !== undefined &&
+                      daily !== null &&
+                      daily !== undefined
+                        ? `${strength} ${m.unit} x ${mult}/day = ${Math.round(daily).toLocaleString("en-US")} ${m.unit}`
+                        : daily !== null && daily !== undefined
+                          ? `${Math.round(daily).toLocaleString("en-US")} ${m.unit}/day`
+                          : strength !== null && strength !== undefined
+                            ? `${strength} ${m.unit}/dose`
+                            : "Confirm dosing"}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          {/* Grounded citations inside drawer */}
+          {(flag.citations.length > 0 || searchLinks.length > 0) && (
+            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-2.5 text-[0.74rem]">
+              <span className="font-semibold uppercase tracking-wide text-ink-subtle">
+                References:
+              </span>
+              {flag.citations.map((citation, idx) =>
+                isValidExternalUrl(citation.url) ? (
+                  <a
+                    key={`drawer-cite-${citation.title}-${idx}`}
+                    href={citation.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-medium text-teal-dark hover:underline"
+                  >
+                    <span>
+                      {citation.source}: {citation.title}
+                    </span>
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  </a>
+                ) : (
+                  <span
+                    key={`drawer-cite-${citation.title}-${idx}`}
+                    className="font-medium text-ink-muted"
+                  >
+                    {citation.source}: {citation.title}
+                  </span>
+                ),
+              )}
+              {searchLinks.map((link) => (
+                <a
+                  key={`drawer-search-${link.url}`}
+                  href={link.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-teal-dark hover:underline"
+                >
+                  <span>{link.label}</span>
+                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </article>
   );
 }
@@ -318,6 +468,7 @@ function StripMatchRow({ match }: { match: StripMatch }) {
   const isMatched = match.status === "MATCHED";
   const isCritical =
     match.status === "STRENGTH_MISMATCH" ||
+    match.status === "DUPLICATE_STRIP" ||
     match.status === "EXPIRED_STRIP" ||
     match.severity === "CRITICAL" ||
     match.severity === "HIGH";
@@ -401,12 +552,26 @@ export function CarePlan({
 }: CarePlanProps) {
   const [fhirBundle, setFhirBundle] = useState<FhirBundle | null>(null);
   const [fhirDownloaded, setFhirDownloaded] = useState(false);
+  const [summaryCopied, setSummaryCopied] = useState(false);
 
   const report = session.verification;
   const sortedFlags = sortRisksBySeverity(report?.risk_flags ?? []);
   const moleculeLoads = report?.molecule_loads ?? [];
   const fdcMappings = report?.generic_mappings ?? [];
   const timeline = session.schedule_timeline;
+
+  async function handleCopySummary() {
+    const text = buildCaregiverSummaryText(session);
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      }
+      setSummaryCopied(true);
+      window.setTimeout(() => setSummaryCopied(false), 2400);
+    } catch {
+      setSummaryCopied(false);
+    }
+  }
 
   async function handleFhirClick() {
     const bundle = await onExportFhir();
@@ -477,20 +642,35 @@ export function CarePlan({
       {/* Action Header */}
       <div className="mb-6 flex flex-col gap-4 border-b border-border pb-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="text-[0.75rem] font-semibold uppercase tracking-wider text-teal-dark">
-            Step 3: Verified safety report and daily schedule
-          </p>
-          <h1 className="mt-1 text-[1.5rem] font-semibold tracking-[-0.025em] text-ink sm:text-[1.85rem]">
+          <h1 className="text-[1.5rem] font-semibold tracking-[-0.025em] text-ink sm:text-[1.85rem]">
             Care Plan
           </h1>
           <p className="text-muted-accessible mt-1 text-[0.88rem] text-ink-muted">
             {sortedFlags.length === 0
-              ? "No duplicate molecule or dispensing alerts detected across verified items."
-              : `${sortedFlags.length} clinical safety ${sortedFlags.length === 1 ? "alert" : "alerts"} flagged with source citations.`}
+              ? "No duplicate active ingredients or dispensing mismatches found."
+              : `${sortedFlags.length} clinical safety ${sortedFlags.length === 1 ? "alert" : "alerts"} with source citations.`}
           </p>
         </div>
 
         <div className="no-print flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleCopySummary()}
+            data-testid="copy-summary-btn"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border-strong bg-canvas px-3.5 py-2 text-[0.82rem] font-medium text-ink transition-colors hover:bg-surface"
+          >
+            {summaryCopied ? (
+              <>
+                <Check className="h-4 w-4 text-teal" aria-hidden="true" />
+                <span>Copied</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+                <span>Copy Caregiver Summary</span>
+              </>
+            )}
+          </button>
           <button
             type="button"
             onClick={() => window.print()}
@@ -532,14 +712,22 @@ export function CarePlan({
         </div>
       )}
 
+      {/* AI pipeline timing trace */}
+      <PipelineTrace mode="summary" timings={session.pipeline_telemetry ?? []} />
+
       {/* Risk Alert Cards */}
       {sortedFlags.length > 0 && (
-        <section aria-label="Safety risk alerts" className="mb-8 space-y-3">
+        <section aria-label="Clinical Safety Alerts" className="mb-8 space-y-3">
           <h2 className="text-[1.1rem] font-semibold text-ink">
-            Risk alerts ({sortedFlags.length})
+            Clinical Safety Alerts ({sortedFlags.length})
           </h2>
           {sortedFlags.map((flag) => (
-            <RiskAlertCard key={flag.id} flag={flag} />
+            <RiskAlertCard
+              key={flag.id}
+              flag={flag}
+              genericMappings={fdcMappings}
+              moleculeLoads={moleculeLoads}
+            />
           ))}
         </section>
       )}
@@ -548,18 +736,18 @@ export function CarePlan({
       <section aria-label="Daily active molecule load" className="mb-8">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-[1.1rem] font-semibold text-ink">
-            Daily active molecule load and FDC breakdown
+            Active molecule load
           </h2>
           <span className="text-[0.76rem] font-medium text-ink-subtle">
-            Fixed-dose combination brands split into constituent molecules
+            Combined daily mg across prescribed brands
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          {/* Molecule Load Bars */}
-          <div className="space-y-3 rounded-2xl border border-border bg-canvas p-5 lg:col-span-7">
+        <div className="grid grid-cols-1 divide-y divide-border overflow-hidden rounded-xl border border-border bg-canvas lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+          {/* Molecule Load Rows */}
+          <div className="divide-y divide-border lg:col-span-7">
             {moleculeLoads.length === 0 ? (
-              <p className="text-[0.85rem] text-ink-subtle">
+              <p className="p-5 text-[0.85rem] text-ink-subtle">
                 No scheduled daily molecule totals computed.
               </p>
             ) : (
@@ -580,7 +768,7 @@ export function CarePlan({
                   <div
                     key={load.generic_molecule}
                     data-testid={`molecule-load-${load.generic_molecule.toLowerCase().replace(/\s+/g, "-")}`}
-                    className="rounded-xl border border-border bg-surface p-3.5"
+                    className="p-4"
                   >
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <span className="text-[0.92rem] font-semibold text-ink">
@@ -602,7 +790,7 @@ export function CarePlan({
                       </span>
                     </div>
 
-                    <div className="relative mt-2.5 h-3 overflow-hidden rounded-full bg-surface-muted">
+                    <div className="relative mt-2 h-2.5 overflow-hidden rounded-full bg-surface-muted">
                       <div
                         className={`h-full rounded-full transition-all duration-300 ${
                           isDanger
@@ -615,10 +803,8 @@ export function CarePlan({
                       />
                     </div>
 
-                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[0.76rem] text-ink-muted">
-                      <span>
-                        Sources: {load.source_drugs.join(" + ")}
-                      </span>
+                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[0.76rem] text-ink-muted">
+                      <span>{load.source_drugs.join(" + ")}</span>
                       {rawRatio !== null && (
                         <span className="tabular-nums font-semibold">
                           {Math.round(rawRatio * 100)}% of daily ceiling
@@ -631,36 +817,32 @@ export function CarePlan({
             )}
           </div>
 
-          {/* FDC Brand Decomposition Cards */}
-          <div className="rounded-2xl border border-border bg-canvas p-5 lg:col-span-5">
-            <h3 className="mb-3 flex items-center gap-2 text-[0.9rem] font-semibold text-ink">
-              <Pill className="h-4 w-4 text-teal" aria-hidden="true" />
-              <span>Brand to molecule map</span>
+          {/* Brand to molecule map (flat 1px-divided rows) */}
+          <div className="p-4 lg:col-span-5">
+            <h3 className="mb-2 text-[0.82rem] font-semibold uppercase tracking-wider text-ink-subtle">
+              Brand to molecule map
             </h3>
             {fdcGroups.size === 0 ? (
               <p className="text-[0.84rem] text-ink-subtle">
                 No mappings recorded.
               </p>
             ) : (
-              <ul className="space-y-2.5">
+              <ul className="divide-y divide-border">
                 {Array.from(fdcGroups.entries()).map(([brand, items]) => {
                   const isFdc = items.some((i) => i.is_fdc) || items.length > 1;
                   return (
-                    <li
-                      key={brand}
-                      className="rounded-xl border border-border bg-surface px-3.5 py-2.5"
-                    >
+                    <li key={brand} className="py-2.5 first:pt-1 last:pb-0">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[0.88rem] font-semibold text-ink">
                           {brand}
                         </span>
                         {isFdc && (
-                          <span className="rounded-full bg-amber-fill px-2 py-0.5 text-[0.66rem] font-bold uppercase tracking-wide text-amber">
+                          <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[0.66rem] font-semibold uppercase tracking-wide text-ink-muted">
                             FDC
                           </span>
                         )}
                       </div>
-                      <ul className="mt-1.5 space-y-1 text-[0.78rem] text-ink-muted">
+                      <ul className="mt-1 space-y-0.5 text-[0.78rem] text-ink-muted">
                         {items.map((item, idx) => (
                           <li
                             key={`${brand}-${item.generic_molecule}-${idx}`}
@@ -713,33 +895,146 @@ export function CarePlan({
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div className="print-grid-compact grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
           <TimelineSlot
             title="Morning"
             subtitle="After waking / breakfast"
-            icon={<Sunrise className="h-4 w-4" aria-hidden="true" />}
             items={timeline.morning}
           />
           <TimelineSlot
             title="Afternoon"
             subtitle="Midday / lunch"
-            icon={<Sun className="h-4 w-4" aria-hidden="true" />}
             items={timeline.afternoon}
           />
           <TimelineSlot
-            title="Night"
+            title="Evening / Night"
             subtitle="Dinner / bedtime"
-            icon={<Moon className="h-4 w-4" aria-hidden="true" />}
             items={timeline.night}
           />
           <TimelineSlot
             title="As Needed / Confirm Timing"
             subtitle="Do not take on a fixed schedule"
-            icon={<Clock className="h-4 w-4" aria-hidden="true" />}
             items={timeline.as_needed_or_confirm}
             isAsNeeded
           />
         </div>
+
+        {/* Weekly Schedule Section */}
+        {(timeline.weekly?.length ?? 0) > 0 && (
+          <div
+            data-testid="weekly-schedule-section"
+            className="print-card mt-5 rounded-xl border border-crimson-border/60 bg-crimson-fill/35 p-4"
+          >
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-crimson-border/30 pb-2.5">
+              <h3 className="text-[0.95rem] font-semibold text-ink">
+                Weekly Schedule
+              </h3>
+              <span className="rounded-full bg-crimson px-2.5 py-0.5 text-[0.7rem] font-bold uppercase tracking-wide text-canvas">
+                Once Weekly Only — Do Not Take Daily
+              </span>
+            </div>
+            <ul className="divide-y divide-crimson-border/20">
+              {(timeline.weekly ?? []).map((item) => (
+                <li
+                  key={`weekly-${item.drug_id}`}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0"
+                >
+                  <div>
+                    <p className="text-[0.9rem] font-semibold text-ink">
+                      {item.brand_name}{" "}
+                      {item.dosage_strength && (
+                        <span className="tabular-nums font-normal text-ink-muted">
+                          {item.dosage_strength}
+                        </span>
+                      )}
+                    </p>
+                    {item.weekly_day_note && (
+                      <p className="text-[0.78rem] font-medium text-crimson">
+                        {item.weekly_day_note}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-md bg-canvas px-2 py-0.5 text-[0.74rem] font-semibold tabular-nums text-ink">
+                      {formatSlotDose(item)}
+                    </span>
+                    <FoodBadgeIcon relation={item.food_relation} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* Tapering Regimen Section */}
+        {(timeline.tapering?.length ?? 0) > 0 && (
+          <div
+            data-testid="tapering-regimen-section"
+            className="print-card mt-5 rounded-xl border border-border bg-canvas p-4"
+          >
+            <div className="mb-3 border-b border-border pb-2">
+              <h3 className="text-[0.95rem] font-semibold text-ink">
+                Tapering Regimen
+              </h3>
+              <p className="text-[0.76rem] text-ink-subtle">
+                Follow the step-down schedule in exact order.
+              </p>
+            </div>
+            <ul className="divide-y divide-border">
+              {(timeline.tapering ?? []).map((item) => (
+                <li key={`taper-${item.drug_id}`} className="py-3 first:pt-0 last:pb-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[0.9rem] font-semibold text-ink">
+                      {item.brand_name}{" "}
+                      {item.dosage_strength && (
+                        <span className="tabular-nums font-normal text-ink-muted">
+                          {item.dosage_strength}
+                        </span>
+                      )}
+                    </p>
+                    <FoodBadgeIcon relation={item.food_relation} />
+                  </div>
+                  {item.taper_steps && item.taper_steps.length > 0 && (
+                    <ol className="mt-2 list-decimal space-y-1 pl-5 text-[0.82rem] text-ink-muted">
+                      {item.taper_steps.map((step, sIdx) => (
+                        <li key={`${item.drug_id}-step-${sIdx}`}>{step}</li>
+                      ))}
+                    </ol>
+                  )}
+                  {item.notes && (
+                    <p className="mt-1.5 text-[0.76rem] text-ink-subtle">
+                      {item.notes}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* Cancelled on Rx Section */}
+        {(timeline.cancelled?.length ?? 0) > 0 && (
+          <div
+            data-testid="cancelled-on-rx-section"
+            className="print-card mt-5 rounded-xl border border-border bg-surface px-4 py-3"
+          >
+            <h3 className="text-[0.84rem] font-semibold uppercase tracking-wider text-ink-subtle">
+              Cancelled on Rx (Excluded from Schedule)
+            </h3>
+            <ul className="mt-2 space-y-1 text-[0.84rem] text-ink-muted">
+              {(timeline.cancelled ?? []).map((item) => (
+                <li key={`cancelled-${item.drug_id}`} className="flex items-center gap-2">
+                  <span className="line-through">{item.brand_name}</span>
+                  {item.dosage_strength && (
+                    <span className="tabular-nums text-[0.78rem] text-ink-subtle">
+                      {item.dosage_strength}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </section>
 
       {/* FHIR R4 Preview Modal (INV-09) */}

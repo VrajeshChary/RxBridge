@@ -13,6 +13,7 @@ import {
   type QualityRejectError,
   type ScenarioId,
   type SessionState,
+  type UpstreamAiError,
   type VoiceServerEvent,
   type WipeResponse,
 } from "../types/rx";
@@ -23,7 +24,19 @@ const AppModeSchema = z.enum(["live", "demo"]);
 const StorageBackendSchema = z.enum(["firestore", "sqlite"]);
 const SessionStatusSchema = z.enum(["EXTRACTED", "VERIFIED", "WIPED"]);
 const ScenarioIdSchema = z.enum(["scenario-a", "scenario-b", "scenario-c"]);
-const LanguageCodeSchema = z.enum(["en", "te", "hi", "ta"]);
+const LanguageCodeSchema = z.enum(["en", "te", "hi", "ta", "kn", "ml"]);
+
+const DocumentTypeSchema = z.enum([
+  "prescription",
+  "blister_strip",
+  "discharge_summary",
+  "lab_report",
+  "receipt",
+  "non_medical",
+  "unreadable",
+]);
+
+const DrugEntryStatusSchema = z.enum(["active", "cancelled_on_rx"]);
 
 const Box2DSchema = z
   .tuple([z.number(), z.number(), z.number(), z.number()])
@@ -39,10 +52,17 @@ const FrequencyNormalizedSchema = z.enum([
   "PRN",
   "STAT",
   "WEEKLY",
+  "TAPERING",
   "UNKNOWN",
 ]);
 
-const TimingBucketSchema = z.enum(["SCHEDULED", "AS_NEEDED", "CONFIRM_TIMING"]);
+const TimingBucketSchema = z.enum([
+  "SCHEDULED",
+  "AS_NEEDED",
+  "CONFIRM_TIMING",
+  "WEEKLY",
+  "TAPERING",
+]);
 
 const FoodRelationSchema = z.enum([
   "before_food",
@@ -58,6 +78,11 @@ const RiskTypeSchema = z.enum([
   "DUPLICATE_MOLECULE",
   "OVERDOSE_THRESHOLD",
   "DRUG_INTERACTION",
+  "CLASS_DUPLICATION",
+  "FOOD_TIMING_CONFLICT",
+  "HIGH_RISK_NTI",
+  "HERBAL_OTC_INTERACTION",
+  "WEEKLY_SCHEDULE_ALERT",
   "STRENGTH_MISMATCH",
   "BRAND_MISMATCH",
   "MISSING_DOSAGE",
@@ -67,7 +92,9 @@ const RiskTypeSchema = z.enum([
 
 const StripMatchStatusSchema = z.enum([
   "MATCHED",
+  "BRAND_SUBSTITUTION",
   "STRENGTH_MISMATCH",
+  "DUPLICATE_STRIP",
   "UNPRESCRIBED_STRIP",
   "MISSING_STRIP",
   "EXPIRED_STRIP",
@@ -126,6 +153,9 @@ const ScheduleCountsSchema = z.object({
   timing_bucket: TimingBucketSchema,
   food_relation: FoodRelationSchema,
   notes: z.string().nullable().optional(),
+  taper_steps: z.array(z.string()).default([]),
+  weekly_day_note: z.string().nullable().optional(),
+  eye_ear_laterality: z.string().nullable().optional(),
 });
 
 const ExtractedDrugSchema = z.object({
@@ -134,6 +164,10 @@ const ExtractedDrugSchema = z.object({
   generic_hint: z.string().nullable().optional(),
   dosage_strength: z.string().nullable().optional(),
   dosage_form: z.string().nullable().optional(),
+  dose_unit: z.string().nullable().optional(),
+  therapeutic_class: z.string().nullable().optional(),
+  is_narrow_therapeutic_index: z.boolean().default(false),
+  entry_status: DrugEntryStatusSchema.default("active"),
   frequency_raw: z.string().nullable().optional(),
   frequency_normalized: FrequencyNormalizedSchema.nullable().optional(),
   duration_days: z.number().nullable().optional(),
@@ -173,6 +207,8 @@ const QualityCheckSchema = z.object({
   resolution_ok: z.boolean(),
   issues: z.array(z.string()),
   retake_prompt: z.string().nullable().optional(),
+  document_type: DocumentTypeSchema.nullable().optional(),
+  rotation_applied_degrees: z.number().default(0),
 });
 
 const DedupMergedPairSchema = z.object({
@@ -262,10 +298,14 @@ const ScheduleSlotItemSchema = z.object({
   brand_name: z.string(),
   dosage_strength: z.string().nullable().optional(),
   dose_count: z.number(),
+  dose_unit: z.string().nullable().optional(),
+  dosage_form: z.string().nullable().optional(),
   food_relation: FoodRelationSchema,
   has_risk_flag: z.boolean(),
   risk_severity: RiskSeveritySchema.nullable().optional(),
   notes: z.string().nullable().optional(),
+  taper_steps: z.array(z.string()).default([]),
+  weekly_day_note: z.string().nullable().optional(),
 });
 
 const ScheduleTimelineSchema = z.object({
@@ -273,6 +313,17 @@ const ScheduleTimelineSchema = z.object({
   afternoon: z.array(ScheduleSlotItemSchema),
   night: z.array(ScheduleSlotItemSchema),
   as_needed_or_confirm: z.array(ScheduleSlotItemSchema),
+  weekly: z.array(ScheduleSlotItemSchema).default([]),
+  tapering: z.array(ScheduleSlotItemSchema).default([]),
+  cancelled: z.array(ScheduleSlotItemSchema).default([]),
+});
+
+const PipelineStageTimingSchema = z.object({
+  stage: z.string(),
+  label: z.string(),
+  duration_ms: z.number(),
+  status: z.string(),
+  detail: z.string().nullable().optional(),
 });
 
 export const SessionStateSchema = z.object({
@@ -294,6 +345,7 @@ export const SessionStateSchema = z.object({
   verification: VerificationReportSchema.nullable().optional(),
   strip_matches: z.array(StripMatchSchema),
   schedule_timeline: ScheduleTimelineSchema,
+  pipeline_telemetry: z.array(PipelineStageTimingSchema).default([]),
 });
 
 export const HitlGateErrorSchema = z.object({
@@ -440,6 +492,12 @@ export class QualityRejectApiError extends ApiRequestError {
   }
 }
 
+export const UpstreamAiErrorSchema = z.object({
+  detail: z.string(),
+  code: z.literal("UPSTREAM_AI_UNAVAILABLE"),
+  retryable: z.boolean().default(true),
+});
+
 export class NotVerifiedApiError extends ApiRequestError {
   readonly payload: NotVerifiedError;
 
@@ -447,6 +505,30 @@ export class NotVerifiedApiError extends ApiRequestError {
     super(payload.detail, 409, payload.code);
     this.name = "NotVerifiedApiError";
     this.payload = payload;
+  }
+}
+
+export class UpstreamAiApiError extends ApiRequestError {
+  readonly payload: UpstreamAiError;
+
+  constructor(payload: UpstreamAiError) {
+    super(payload.detail, 503, payload.code);
+    this.name = "UpstreamAiApiError";
+    this.payload = payload;
+  }
+}
+
+function throwIfUpstreamUnavailable(status: number, body: unknown, fallback: string): void {
+  if (status === 503) {
+    const parsed = UpstreamAiErrorSchema.safeParse(body);
+    if (parsed.success) {
+      throw new UpstreamAiApiError(parsed.data);
+    }
+    throw new UpstreamAiApiError({
+      detail: extractErrorMessage(body, fallback),
+      code: "UPSTREAM_AI_UNAVAILABLE",
+      retryable: true,
+    });
   }
 }
 
@@ -505,7 +587,7 @@ export function buildVoiceWsUrl(sessionId: string, lang: LanguageCode): string {
 /* ---------- Endpoint Functions ---------- */
 
 export async function getHealth(): Promise<HealthResponse> {
-  const res = await fetch(normalizeBaseUrl("/healthz"));
+  const res = await fetch(normalizeBaseUrl("/health"));
   const body = await readJsonSafe(res);
   if (!res.ok) {
     throw new ApiRequestError(
@@ -586,6 +668,12 @@ export async function extractPrescription(
     );
   }
 
+  throwIfUpstreamUnavailable(
+    res.status,
+    body,
+    "The AI service is temporarily unavailable. Please retry.",
+  );
+
   if (!res.ok) {
     throw new ApiRequestError(
       extractErrorMessage(body, "Prescription extraction failed."),
@@ -620,6 +708,12 @@ export async function uploadBlisterStrips(
       throw new QualityRejectApiError(parsedReject.data);
     }
   }
+
+  throwIfUpstreamUnavailable(
+    res.status,
+    body,
+    "The AI service is temporarily unavailable. Please retry.",
+  );
 
   if (!res.ok) {
     throw new ApiRequestError(
@@ -673,6 +767,12 @@ export async function confirmPrescription(
       "HITL_CONFIRMATION_REQUIRED",
     );
   }
+
+  throwIfUpstreamUnavailable(
+    res.status,
+    body,
+    "Safety verification service is temporarily unavailable. Please retry.",
+  );
 
   if (!res.ok) {
     throw new ApiRequestError(
@@ -746,6 +846,12 @@ export async function sendChatMessage(
     },
   );
   const body = await readJsonSafe(res);
+  throwIfUpstreamUnavailable(
+    res.status,
+    body,
+    "Chat guidance service is temporarily unavailable. Please retry.",
+  );
+
   if (!res.ok) {
     throw new ApiRequestError(
       extractErrorMessage(body, "Unable to fetch grounded answer."),

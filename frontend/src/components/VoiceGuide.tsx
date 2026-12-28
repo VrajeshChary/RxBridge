@@ -5,8 +5,8 @@ import {
   MessageSquare,
   Mic,
   MicOff,
+  RefreshCw,
   Send,
-  ShieldAlert,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -17,6 +17,7 @@ import {
   type SessionState,
 } from "../types/rx";
 import {
+  UpstreamAiApiError,
   buildVoiceWsUrl,
   parseVoiceServerEvent,
   sendChatMessage,
@@ -38,8 +39,9 @@ type VoiceConnectionState =
   | "idle"
   | "connecting"
   | "live"
-  | "fallback"
-  | "speaking";
+  | "speaking"
+  | "reconnecting"
+  | "fallback";
 
 interface GuideMessage {
   id: string;
@@ -50,12 +52,89 @@ interface GuideMessage {
   citedRiskIds?: string[];
   citations?: RiskCitation[];
   disclaimer?: string;
+  retryText?: string;
 }
 
-const LANGUAGES: readonly LanguageCode[] = ["en", "te", "hi", "ta"];
+const LANGUAGES: readonly LanguageCode[] = ["en", "te", "hi", "ta", "kn", "ml"];
 
 function createId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function formatCitationBadgeLabel(citation: RiskCitation): string {
+  const title = citation.title.trim();
+  const fdaMatch = /^OpenFDA\s+Drug\s+Label:\s*(.+)$/i.exec(title);
+  if (fdaMatch?.[1]) {
+    const formatted = fdaMatch[1]
+      .trim()
+      .toLowerCase()
+      .replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+    const shortened =
+      formatted.length > 20 ? `${formatted.slice(0, 18)}...` : formatted;
+    return `OpenFDA: ${shortened}`;
+  }
+  if (title.length > 0 && title.toLowerCase() !== citation.source.toLowerCase()) {
+    const candidate = `${citation.source}: ${title}`;
+    return candidate.length > 28 ? `${candidate.slice(0, 25)}...` : candidate;
+  }
+  return citation.source;
+}
+
+/**
+ * Safely renders inline **bold** segments as React <strong> elements
+ * without dangerouslySetInnerHTML.
+ */
+function renderInlineBold(text: string): React.ReactNode {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-ink">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <span key={idx}>{part}</span>;
+  });
+}
+
+function FormattedReplyText({ text }: { text: string }) {
+  const lines = text.split(/\r?\n/);
+  const blocks: Array<{ kind: "list"; items: string[] } | { kind: "para"; text: string }> = [];
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (trimmed.length === 0) continue;
+    const bulletMatch = /^[-*•]\s+(.+)$/.exec(trimmed);
+    if (bulletMatch) {
+      const item = bulletMatch[1] ?? "";
+      const prev = blocks[blocks.length - 1];
+      if (prev && prev.kind === "list") {
+        prev.items.push(item);
+      } else {
+        blocks.push({ kind: "list", items: [item] });
+      }
+    } else {
+      const cleanHeading = trimmed.replace(/^#{1,6}\s+/, "");
+      blocks.push({ kind: "para", text: cleanHeading });
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      {blocks.map((block, idx) =>
+        block.kind === "list" ? (
+          <ul key={idx} className="list-disc space-y-1 pl-5">
+            {block.items.map((item, itemIdx) => (
+              <li key={itemIdx}>{renderInlineBold(item)}</li>
+            ))}
+          </ul>
+        ) : (
+          <p key={idx}>{renderInlineBold(block.text)}</p>
+        ),
+      )}
+    </div>
+  );
 }
 
 export function VoiceGuide({ session }: VoiceGuideProps) {
@@ -74,6 +153,14 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
   const processorRef = useRef<ScriptProcessorNode | null>(null);
   const playbackRef = useRef<PcmPlaybackQueue | null>(null);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
+  const manualStopRef = useRef<boolean>(false);
+  const reconnectAttemptsRef = useRef<number>(0);
+  const fallbackTriggeredRef = useRef<boolean>(false);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const pingIntervalRef = useRef<number | null>(null);
+
+  const RECONNECT_DELAYS_MS: readonly number[] = [600, 1500];
+  const WS_PING_INTERVAL_MS = 45_000;
 
   const langMeta = getLanguageMeta(language);
 
@@ -86,13 +173,39 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
 
   useEffect(() => {
     return () => {
+      manualStopRef.current = true;
+      if (reconnectTimerRef.current !== null) {
+        window.clearTimeout(reconnectTimerRef.current);
+      }
+      if (pingIntervalRef.current !== null) {
+        window.clearInterval(pingIntervalRef.current);
+      }
       teardownVoiceSession();
       playbackRef.current?.dispose();
       stopBrowserTts();
     };
   }, []);
 
+  function startPingLoop() {
+    if (pingIntervalRef.current !== null) {
+      window.clearInterval(pingIntervalRef.current);
+    }
+    pingIntervalRef.current = window.setInterval(() => {
+      if (wsRef.current?.readyState === WebSocket.OPEN) {
+        wsRef.current.send(JSON.stringify({ type: "ping" }));
+      }
+    }, WS_PING_INTERVAL_MS);
+  }
+
   function teardownVoiceSession() {
+    if (reconnectTimerRef.current !== null) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+    if (pingIntervalRef.current !== null) {
+      window.clearInterval(pingIntervalRef.current);
+      pingIntervalRef.current = null;
+    }
     if (processorRef.current) {
       processorRef.current.disconnect();
       processorRef.current.onaudioprocess = null;
@@ -120,9 +233,30 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
   }
 
   function enterFallback(reason: string) {
+    fallbackTriggeredRef.current = true;
     teardownVoiceSession();
     setConnState("fallback");
     setFallbackReason(reason);
+  }
+
+  function scheduleReconnectOrFallback(reason: string) {
+    if (manualStopRef.current || fallbackTriggeredRef.current) {
+      return;
+    }
+    const attemptIndex = reconnectAttemptsRef.current;
+    const delayMs = RECONNECT_DELAYS_MS[attemptIndex];
+    if (delayMs !== undefined) {
+      reconnectAttemptsRef.current = attemptIndex + 1;
+      teardownVoiceSession();
+      setConnState("reconnecting");
+      reconnectTimerRef.current = window.setTimeout(() => {
+        if (!manualStopRef.current && !fallbackTriggeredRef.current) {
+          void startLiveVoice(true);
+        }
+      }, delayMs);
+      return;
+    }
+    enterFallback(reason);
   }
 
   function handleInterrupt() {
@@ -137,9 +271,14 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
     }
   }
 
-  async function startLiveVoice() {
-    setFallbackReason(null);
-    setConnState("connecting");
+  async function startLiveVoice(isReconnect = false) {
+    if (!isReconnect) {
+      manualStopRef.current = false;
+      reconnectAttemptsRef.current = 0;
+      fallbackTriggeredRef.current = false;
+      setFallbackReason(null);
+      setConnState("connecting");
+    }
 
     if (typeof WebSocket === "undefined") {
       enterFallback("WebSocket voice is unavailable in this browser. Switched to grounded text Q&A.");
@@ -155,7 +294,9 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
       ws = new WebSocket(buildVoiceWsUrl(session.session_id, language));
       ws.binaryType = "arraybuffer";
     } catch {
-      enterFallback("Unable to open live voice socket. Switched to grounded text Q&A.");
+      scheduleReconnectOrFallback(
+        "Unable to open live voice socket. Switched to grounded text Q&A.",
+      );
       return;
     }
 
@@ -176,6 +317,8 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
 
       switch (parsed.type) {
         case "ready":
+          reconnectAttemptsRef.current = 0;
+          startPingLoop();
           setConnState("live");
           break;
         case "transcript":
@@ -212,7 +355,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
           );
           break;
         case "error":
-          enterFallback(
+          scheduleReconnectOrFallback(
             parsed.reason ??
               parsed.text ??
               "Live voice encountered an error. Switched to grounded text Q&A.",
@@ -226,13 +369,26 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
     };
 
     ws.onerror = () => {
-      enterFallback(
+      scheduleReconnectOrFallback(
         "Live voice connection failed. Using grounded text Q&A with browser TTS.",
       );
     };
 
     ws.onclose = () => {
-      setConnState((prev) => (prev === "fallback" ? "fallback" : "idle"));
+      if (wsRef.current !== ws) {
+        return;
+      }
+      if (fallbackTriggeredRef.current) {
+        setConnState("fallback");
+        return;
+      }
+      if (manualStopRef.current) {
+        setConnState("idle");
+        return;
+      }
+      scheduleReconnectOrFallback(
+        "Live voice disconnected unexpectedly. Switched to grounded text Q&A with browser TTS.",
+      );
     };
 
     // Attempt microphone capture; degrade cleanly to text mode if denied or unavailable
@@ -267,7 +423,9 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
 
       source.connect(processor);
       processor.connect(audioCtx.destination);
-      setConnState((prev) => (prev === "fallback" ? "fallback" : "live"));
+      setConnState((prev) =>
+        prev === "fallback" || prev === "reconnecting" ? prev : "live",
+      );
     } catch {
       enterFallback(
         "Microphone permission denied. Switched to grounded text Q&A with browser voice playback.",
@@ -276,6 +434,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
   }
 
   function stopLiveVoice() {
+    manualStopRef.current = true;
     teardownVoiceSession();
     setConnState((prev) => (prev === "fallback" ? "fallback" : "idle"));
   }
@@ -341,6 +500,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
         );
       }
     } catch (err) {
+      const retryable = err instanceof UpstreamAiApiError && err.payload.retryable;
       const errText =
         err instanceof Error ? err.message : "Unable to answer right now.";
       setMessages((prev) => [
@@ -350,6 +510,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
           role: "system",
           text: errText,
           language,
+          retryText: retryable ? trimmed : undefined,
         },
       ]);
     } finally {
@@ -366,27 +527,10 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
 
   return (
     <section className="rx-fade-in mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-      {/* Persistent Safety Banner (INV-02) */}
-      <div
-        role="note"
-        className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal/35 bg-teal-tint px-4 py-3 text-teal-dark"
-      >
-        <div className="flex items-center gap-2.5">
-          <ShieldAlert className="h-5 w-5 shrink-0" aria-hidden="true" />
-          <span className="text-[0.9rem] font-semibold">{SAFETY_BANNER}</span>
-        </div>
-        <span className="text-[0.78rem] text-ink-muted">
-          Answers use only your verified prescription and safety alerts.
-        </span>
-      </div>
-
       {/* Header + Language pills */}
       <div className="mb-6 flex flex-col gap-4 border-b border-border pb-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="text-[0.75rem] font-semibold uppercase tracking-wider text-teal-dark">
-            Step 4: Multilingual voice and Q&amp;A guidance
-          </p>
-          <h1 className="mt-1 text-[1.5rem] font-semibold tracking-[-0.025em] text-ink sm:text-[1.85rem]">
+          <h1 className="text-[1.5rem] font-semibold tracking-[-0.025em] text-ink sm:text-[1.85rem]">
             Voice Guide
           </h1>
           <p className="text-muted-accessible mt-1 text-[0.88rem] text-ink-muted">
@@ -431,29 +575,27 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
               className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[0.74rem] font-semibold uppercase tracking-wider ${
                 isOrbActive
                   ? "border-teal/40 bg-teal-tint text-teal-dark"
-                  : connState === "fallback"
-                    ? "border-amber-border bg-amber-fill text-amber"
+                  : connState === "fallback" || connState === "reconnecting"
+                    ? "border-border-strong bg-surface-muted text-ink"
                     : "border-border-strong bg-canvas text-ink-muted"
               }`}
             >
               <span
                 className={`h-2 w-2 rounded-full ${
-                  isOrbActive
-                    ? "bg-teal"
-                    : connState === "fallback"
-                      ? "bg-amber"
-                      : "bg-ink-subtle"
+                  isOrbActive ? "bg-teal" : "bg-ink-subtle"
                 }`}
               />
               {connState === "live"
-                ? "Live audio active"
+                ? "Listening"
                 : connState === "speaking" || isSpeakingTts
-                  ? "Speaking guidance"
+                  ? "Speaking"
                   : connState === "connecting"
-                    ? "Connecting..."
-                    : connState === "fallback"
-                      ? "Text Q&A + Browser TTS"
-                      : "Ready"}
+                    ? "Connecting"
+                    : connState === "reconnecting"
+                      ? "Reconnecting"
+                      : connState === "fallback"
+                        ? "Text + TTS Fallback"
+                        : "Ready"}
             </span>
           </div>
 
@@ -513,7 +655,10 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
 
           <div className="w-full space-y-3">
             <div className="flex flex-wrap items-center justify-center gap-2.5">
-              {connState === "live" || connState === "speaking" || connState === "connecting" ? (
+              {connState === "live" ||
+              connState === "speaking" ||
+              connState === "connecting" ||
+              connState === "reconnecting" ? (
                 <button
                   type="button"
                   onClick={stopLiveVoice}
@@ -573,10 +718,10 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
             {fallbackReason !== null && (
               <div
                 data-testid="voice-fallback-banner"
-                className="rounded-xl border border-amber-border bg-amber-fill px-3.5 py-2.5 text-[0.8rem] text-ink"
+                className="rounded-xl border border-border-strong bg-surface-muted px-3.5 py-2.5 text-[0.8rem] text-ink"
               >
-                <p className="font-semibold text-amber">
-                  Fallback mode active
+                <p className="font-semibold text-ink">
+                  Text + TTS fallback active
                 </p>
                 <p className="mt-0.5 text-ink-muted">{fallbackReason}</p>
               </div>
@@ -594,7 +739,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
               </h2>
             </div>
             <span className="text-[0.74rem] text-ink-subtle">
-              Session {session.session_id.slice(0, 8)}
+              Session {session.session_id.slice(-8)}
             </span>
           </div>
 
@@ -627,7 +772,24 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                           : "border border-border bg-surface text-ink"
                     }`}
                   >
-                    <p className="whitespace-pre-wrap">{msg.text}</p>
+                    {msg.role === "assistant" ? (
+                      <FormattedReplyText text={msg.text} />
+                    ) : (
+                      <p className="whitespace-pre-wrap">{msg.text}</p>
+                    )}
+
+                    {msg.role === "system" && msg.retryText && (
+                      <button
+                        type="button"
+                        disabled={isSending}
+                        onClick={() => void submitQuestion(msg.retryText ?? "")}
+                        data-testid="chat-retry-btn"
+                        className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[0.76rem] font-semibold text-canvas transition-colors hover:bg-teal disabled:opacity-50"
+                      >
+                        <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                        <span>Retry</span>
+                      </button>
+                    )}
 
                     {msg.role === "assistant" && (
                       <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-border pt-2">
@@ -637,27 +799,30 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                             {msg.citedRiskIds.length === 1 ? "alert" : "alerts"}
                           </span>
                         )}
-                        {msg.citations?.map((c, idx) =>
-                          isValidExternalUrl(c.url) ? (
+                        {msg.citations?.map((c, idx) => {
+                          const label = formatCitationBadgeLabel(c);
+                          return isValidExternalUrl(c.url) ? (
                             <a
                               key={`${c.title}-${idx}`}
                               href={c.url}
                               target="_blank"
                               rel="noopener noreferrer"
+                              title={c.title}
                               className="inline-flex items-center gap-1 rounded-full border border-border-strong bg-canvas px-2 py-0.5 text-[0.68rem] font-medium text-ink-muted hover:border-teal hover:text-teal-dark"
                             >
-                              <span>{c.source}</span>
+                              <span>{label}</span>
                               <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
                             </a>
                           ) : (
                             <span
                               key={`${c.title}-${idx}`}
+                              title={c.title}
                               className="rounded-full border border-border-strong bg-canvas px-2 py-0.5 text-[0.68rem] font-medium text-ink-muted"
                             >
-                              {c.source}
+                              {label}
                             </span>
-                          ),
-                        )}
+                          );
+                        })}
                         <button
                           type="button"
                           onClick={() =>
@@ -677,11 +842,15 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                       </div>
                     )}
 
-                    {msg.role === "assistant" && msg.disclaimer && (
-                      <p className="mt-1.5 text-[0.72rem] font-semibold text-teal-dark">
-                        {msg.disclaimer}
-                      </p>
-                    )}
+                    {msg.role === "assistant" &&
+                      msg.disclaimer &&
+                      !msg.text
+                        .toLowerCase()
+                        .includes("verify with doctor or pharmacist") && (
+                        <p className="mt-1.5 text-[0.72rem] font-semibold text-teal-dark">
+                          {msg.disclaimer}
+                        </p>
+                      )}
                   </div>
                 </div>
               ))

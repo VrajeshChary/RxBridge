@@ -1,0 +1,25 @@
+{
+  "displayName": "RxBridge AI /health uptime check",
+  "monitoredResource": {
+    "type": "uptime_url",
+    "labels": {
+      "project_id": "gemini-sprints26hyd-1338",
+      "host": "rxbridge-ai-897211380135.asia-south1.run.app"
+    }
+  },
+  "httpCheck": {
+    "requestMethod": "GET",
+    "useSsl": true,
+    "validateSsl": true,
+    "path": "/health",
+    "port": 443,
+    "acceptedResponseStatusCodes": [
+      {
+        "statusValue": 200
+      }
+    ]
+  },
+  "period": "300s",
+  "timeout": "10s",
+  "checkerType": "STATIC_IP_CHECKERS"
+}

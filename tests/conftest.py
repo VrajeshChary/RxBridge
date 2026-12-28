@@ -24,21 +24,26 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
 
-    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    monkeypatch.delenv("GOOGLE_CLOUD_PROJECT", raising=False)
-    monkeypatch.delenv("GCS_BUCKET", raising=False)
+    monkeypatch.setenv("GOOGLE_API_KEY", "")
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    monkeypatch.setenv("STORAGE_BACKEND", "local")
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "")
+    monkeypatch.setenv("GCS_BUCKET_NAME", "")
+    monkeypatch.setenv("GCS_BUCKET", "")
     monkeypatch.setenv("DATA_DIR", str(data_dir))
     monkeypatch.setenv("STATIC_DIR", str(WORKSPACE_ROOT / "frontend" / "dist"))
 
     import app.config as cfg
+    import app.rate_limit as rl
     import app.storage as st
 
     cfg.get_settings.cache_clear()
     st._store_instance = None
+    rl.rate_limiter.reset()
     yield data_dir
     cfg.get_settings.cache_clear()
     st._store_instance = None
+    rl.rate_limiter.reset()
 
 
 @pytest.fixture()

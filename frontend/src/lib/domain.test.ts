@@ -101,8 +101,24 @@ describe("domain utilities", () => {
 
   it("maps StripMatchStatus enums exhaustively to display badges", () => {
     expect(formatStripStatus("MATCHED")).toBe("VERIFIED MATCH");
+    expect(formatStripStatus("BRAND_SUBSTITUTION")).toBe(
+      "BRAND SUBSTITUTION (SAME MOLECULE)",
+    );
     expect(formatStripStatus("STRENGTH_MISMATCH")).toBe("STRENGTH MISMATCH");
-    expect(formatStripStatus("UNPRESCRIBED_STRIP")).toBe("UNLISTED STRIP");
+    expect(formatStripStatus("DUPLICATE_STRIP")).toBe(
+      "DUPLICATE ACTIVE INGREDIENT",
+    );
+    expect(formatStripStatus("UNPRESCRIBED_STRIP")).toBe("UNLISTED EXTRA STRIP");
+  });
+
+  it("excludes cancelled_on_rx drugs from HITL gating", () => {
+    const cancelledLow = makeDrug({
+      id: "d_cancel",
+      confidence: 0.4,
+      entry_status: "cancelled_on_rx",
+    });
+    expect(drugRequiresHitlReview(cancelledLow)).toBe(false);
+    expect(getUnconfirmedFlaggedIds([cancelledLow])).toEqual([]);
   });
 
   it("extracts only http(s) links from search_rendered_content safely", () => {

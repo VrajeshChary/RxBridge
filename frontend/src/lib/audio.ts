@@ -131,6 +131,26 @@ export class PcmPlaybackQueue {
   }
 }
 
+/**
+ * Strip simple Markdown syntax (bold, italic, bullets, headings, links)
+ * so SpeechSynthesis reads natural sentences instead of asterisks.
+ */
+export function stripMarkdownForTts(text: string): string {
+  return text
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, "$1")
+    .replace(/^\s{0,3}#{1,6}\s+/gm, "")
+    .replace(/^\s*[-*•]\s+/gm, "")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .replace(/\*([^*\n]+)\*/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\n{2,}/g, ". ")
+    .replace(/\s*\n\s*/g, ". ")
+    .replace(/\.{2,}/g, ".")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
 export function isSpeechSynthesisAvailable(): boolean {
   return (
     typeof window !== "undefined" &&
@@ -149,8 +169,13 @@ export function speakWithBrowserTts(
     onEnd?.();
     return false;
   }
+  const cleanText = stripMarkdownForTts(text);
+  if (cleanText.length === 0) {
+    onEnd?.();
+    return false;
+  }
   window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
+  const utterance = new SpeechSynthesisUtterance(cleanText);
   utterance.lang = langHint;
   utterance.rate = 0.96;
   utterance.onstart = () => onStart?.();

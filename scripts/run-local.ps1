@@ -97,10 +97,10 @@ if (-not (Test-Path $env:DATA_DIR)) {
 $env:PORT = "$Port"
 $env:STATIC_DIR = $DistDir
 
-if ([string]::IsNullOrWhiteSpace($env:GOOGLE_API_KEY)) {
-    Write-Host "Mode: Offline Judge Demo Mode (GOOGLE_API_KEY is unset)"
+if ([string]::IsNullOrWhiteSpace($env:GOOGLE_API_KEY) -and [string]::IsNullOrWhiteSpace($env:GEMINI_API_KEY)) {
+    Write-Host "Mode: Offline Judge Demo Mode (GEMINI_API_KEY and GOOGLE_API_KEY are unset)"
 } else {
-    Write-Host "Mode: Live Gemini Mode (GOOGLE_API_KEY is set)"
+    Write-Host "Mode: Live Gemini Mode (API key configured)"
 }
 
 if ([string]::IsNullOrWhiteSpace($env:GOOGLE_CLOUD_PROJECT)) {

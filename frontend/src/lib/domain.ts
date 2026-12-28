@@ -1,5 +1,6 @@
 import type {
   Box2D,
+  DocumentType,
   ExtractedDrug,
   FoodRelation,
   FrequencyNormalized,
@@ -7,6 +8,7 @@ import type {
   RiskFlag,
   RiskSeverity,
   ScenarioId,
+  ScheduleSlotItem,
   SessionState,
   StripMatchStatus,
   TimingBucket,
@@ -85,11 +87,19 @@ export function isAsNeededDrug(drug: ExtractedDrug): boolean {
   return AS_NEEDED_PATTERNS.test(raw);
 }
 
+export function isCancelledDrug(drug: ExtractedDrug): boolean {
+  return drug.entry_status === "cancelled_on_rx";
+}
+
 /**
  * Mirrors INV-01 rules from docs/EDGE_CASES.md.
  * Returns true if the item must be explicitly confirmed by a human reviewer.
+ * Cancelled/struck-through prescription lines are excluded from gating.
  */
 export function drugRequiresHitlReview(drug: ExtractedDrug): boolean {
+  if (isCancelledDrug(drug)) {
+    return false;
+  }
   if (drug.confidence < HITL_CONFIDENCE_THRESHOLD) {
     return true;
   }
@@ -110,13 +120,19 @@ export function drugRequiresHitlReview(drug: ExtractedDrug): boolean {
 
 export function getUnconfirmedFlaggedIds(drugs: readonly ExtractedDrug[]): string[] {
   return drugs
-    .filter((drug) => drugRequiresHitlReview(drug) && !drug.verified_by_human)
+    .filter(
+      (drug) =>
+        !isCancelledDrug(drug) &&
+        drugRequiresHitlReview(drug) &&
+        !drug.verified_by_human,
+    )
     .map((drug) => drug.id);
 }
 
 export function inferFrequencyNormalized(rawInput: string): FrequencyNormalized {
   const raw = rawInput.trim().toUpperCase();
   if (raw.length === 0) return "UNKNOWN";
+  if (/\b(TAPER|TAPERING)\b/.test(raw)) return "TAPERING";
   if (/\b(SOS|AS NEEDED|WHEN REQUIRED|IF PAIN|IF FEVER)\b/.test(raw)) return "SOS";
   if (/\bPRN\b/.test(raw)) return "PRN";
   if (/\b(OD|ONCE DAILY|ONCE A DAY|1-0-0|0-0-1|0-1-0)\b/.test(raw)) return "OD";
@@ -238,14 +254,66 @@ export function formatFoodShort(rel: FoodRelation): string {
   }
 }
 
+export function formatDocumentType(docType: DocumentType): string {
+  switch (docType) {
+    case "prescription":
+      return "Prescription";
+    case "blister_strip":
+      return "Blister strip";
+    case "discharge_summary":
+      return "Discharge summary";
+    case "lab_report":
+      return "Lab report (not a prescription)";
+    case "receipt":
+      return "Billing receipt (not a prescription)";
+    case "non_medical":
+      return "Non-medical image";
+    case "unreadable":
+      return "Unreadable image";
+    default: {
+      const _exhaustive: never = docType;
+      return _exhaustive;
+    }
+  }
+}
+
+export function formatSlotDose(
+  item: ScheduleSlotItem,
+  isAsNeeded = false,
+): string {
+  if (isAsNeeded) return "PRN / Confirm";
+  const rawUnit = item.dose_unit?.trim();
+  if (rawUnit && rawUnit.length > 0 && rawUnit.toLowerCase() !== "mg" && rawUnit.toLowerCase() !== "mcg") {
+    return `${item.dose_count} ${rawUnit}`;
+  }
+  const form = item.dosage_form?.trim().toLowerCase() ?? "";
+  if (form.includes("drop")) {
+    return `${item.dose_count} ${item.dose_count === 1 ? "drop" : "drops"}`;
+  }
+  if (form.includes("inhaler") || form.includes("puff")) {
+    return `${item.dose_count} ${item.dose_count === 1 ? "puff" : "puffs"}`;
+  }
+  if (form.includes("syrup") || form.includes("suspension") || form.includes("liquid")) {
+    return `${item.dose_count} ml`;
+  }
+  if (form.includes("capsule")) {
+    return `${item.dose_count} ${item.dose_count === 1 ? "capsule" : "capsules"}`;
+  }
+  return `${item.dose_count} ${item.dose_count === 1 ? "tablet" : "tablets"}`;
+}
+
 export function formatStripStatus(status: StripMatchStatus): string {
   switch (status) {
     case "MATCHED":
       return "VERIFIED MATCH";
+    case "BRAND_SUBSTITUTION":
+      return "BRAND SUBSTITUTION (SAME MOLECULE)";
     case "STRENGTH_MISMATCH":
       return "STRENGTH MISMATCH";
+    case "DUPLICATE_STRIP":
+      return "DUPLICATE ACTIVE INGREDIENT";
     case "UNPRESCRIBED_STRIP":
-      return "UNLISTED STRIP";
+      return "UNLISTED EXTRA STRIP";
     case "MISSING_STRIP":
       return "MISSING STRIP";
     case "EXPIRED_STRIP":
@@ -278,6 +346,10 @@ export function formatTimingBucket(bucket: TimingBucket): string {
   switch (bucket) {
     case "SCHEDULED":
       return "Scheduled daily";
+    case "WEEKLY":
+      return "Weekly schedule";
+    case "TAPERING":
+      return "Tapering regimen";
     case "AS_NEEDED":
       return "As Needed / Confirm Timing";
     case "CONFIRM_TIMING":
@@ -306,10 +378,10 @@ export function getLanguageMeta(lang: LanguageCode): {
         ttsLocale: "en-IN",
         placeholder: "Ask about your verified schedule, active ingredients, or safety alerts...",
         quickAsks: [
+          "Which medicines contain paracetamol?",
           "Can I take these tablets together?",
-          "Why is there a duplicate ingredient alert?",
           "Which medicines should I take before food?",
-          "Summarize my morning and night schedule.",
+          "Summarize my daily schedule.",
         ],
       };
     case "te":
@@ -332,10 +404,10 @@ export function getLanguageMeta(lang: LanguageCode): {
         nativeLabel: "हिन्दी",
         englishLabel: "Hindi",
         ttsLocale: "hi-IN",
-        placeholder: "Hindi ya Hinglish mein poochhein (e.g., Kya main dono saath le sakta hoon?)...",
+        placeholder: "Hindi ya Hinglish mein poochhein (e.g., Kya main yeh khali pet le sakta hoon?)...",
         quickAsks: [
+          "Kya main yeh khali pet le sakta hoon?",
           "Kya main Dolo aur Calpol saath le sakta hoon?",
-          "Khane se pehle kaunsi dawa leni hai?",
           "Mera subah aur raat ka schedule batayein.",
           "Strip mismatch ka matlab kya hai?",
         ],
@@ -348,10 +420,38 @@ export function getLanguageMeta(lang: LanguageCode): {
         ttsLocale: "ta-IN",
         placeholder: "Tamil or Tanglish-il kelungal...",
         quickAsks: [
+          "Idhai saapittapin edukkanuma?",
           "Indha tablets serthu edukkalaama?",
-          "Saapadukku munnadi endha maathirai?",
           "Duplicate medicine alert explain pannunga.",
           "En kaalai, iravu schedule sollunga.",
+        ],
+      };
+    case "kn":
+      return {
+        code: "kn",
+        nativeLabel: "ಕನ್ನಡ",
+        englishLabel: "Kannada",
+        ttsLocale: "kn-IN",
+        placeholder: "Kannada athava Kanglish alli keli...",
+        quickAsks: [
+          "Ee maatregalannu jotege tegedukollabahuda?",
+          "Ootada modalu yaava maatre tegedukollabeku?",
+          "Duplicate medicine alert vivarisi.",
+          "Nanna dina schedule heli.",
+        ],
+      };
+    case "ml":
+      return {
+        code: "ml",
+        nativeLabel: "മലയാളം",
+        englishLabel: "Malayalam",
+        ttsLocale: "ml-IN",
+        placeholder: "Malayalam athava Manglish-il chodikku...",
+        quickAsks: [
+          "Ee gulikakal orumichu kazhikkamo?",
+          "Bhakshanathinu munpu ethu gulika?",
+          "Duplicate medicine alert vishadamaakku.",
+          "Ente daily schedule parayoo.",
         ],
       };
     default: {
@@ -439,4 +539,66 @@ export function formatIsoTime(iso: string | null | undefined): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+export function buildCaregiverSummaryText(session: SessionState): string {
+  const lines: string[] = [];
+  lines.push("RxBridge AI Caregiver Summary");
+  lines.push("Verify with Doctor or Pharmacist");
+  lines.push("");
+
+  const formatSlot = (
+    heading: string,
+    items: SessionState["schedule_timeline"]["morning"],
+    isAsNeeded = false,
+  ) => {
+    lines.push(`${heading}:`);
+    if (items.length === 0) {
+      lines.push("  - None");
+      return;
+    }
+    for (const item of items) {
+      const strength = item.dosage_strength ? ` (${item.dosage_strength})` : "";
+      const dose = isAsNeeded
+        ? "As needed / confirm timing"
+        : `${item.dose_count} ${item.dose_count === 1 ? "tablet" : "tablets"}`;
+      const food = formatFoodShort(item.food_relation);
+      const alertMark = item.has_risk_flag ? " [Safety alert]" : "";
+      lines.push(`  - ${item.brand_name}${strength}: ${dose}, ${food}${alertMark}`);
+    }
+  };
+
+  formatSlot("Morning", session.schedule_timeline.morning);
+  formatSlot("Afternoon", session.schedule_timeline.afternoon);
+  formatSlot("Night", session.schedule_timeline.night);
+  formatSlot(
+    "As Needed / Confirm Timing",
+    session.schedule_timeline.as_needed_or_confirm,
+    true,
+  );
+
+  const flags = session.verification?.risk_flags ?? [];
+  if (flags.length > 0) {
+    lines.push("");
+    lines.push("Safety Alerts:");
+    for (const flag of sortRisksBySeverity(flags)) {
+      lines.push(`  - [${flag.severity}] ${flag.title}`);
+      lines.push(`    ${flag.action_required}`);
+    }
+  }
+
+  if (session.strip_matches.length > 0) {
+    const flaggedStrips = session.strip_matches.filter((m) => m.status !== "MATCHED");
+    if (flaggedStrips.length > 0) {
+      lines.push("");
+      lines.push("Blister Strip Warnings:");
+      for (const sm of flaggedStrips) {
+        lines.push(`  - [${formatStripStatus(sm.status)}] ${sm.message}`);
+      }
+    }
+  }
+
+  lines.push("");
+  lines.push("Note: Verify with Doctor or Pharmacist before giving or changing any dose.");
+  return lines.join("\n");
 }

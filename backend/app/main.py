@@ -4,30 +4,39 @@ from __future__ import annotations
 
 import json
 import logging
+import time
+import uuid
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
 from app.routers import demo, prescriptions, voice
 from app.schemas import HealthResponse
-from app.services.sample_assets import ensure_sample_assets
+from app.services.live_voice import shutdown_active_voice_sockets
+from app.services.safety_validator import redact_secrets
+from app.services.sample_assets import get_sample_boxes
 from app.storage import get_store
 
 
 class _JsonLogFormatter(logging.Formatter):
-    """Structured JSON log formatter emitting zero PII or secrets."""
+    """Structured JSON log formatter emitting Cloud Logging severity and zero PII/secrets."""
 
     def format(self, record: logging.LogRecord) -> str:
-        payload = {
+        payload: dict[str, object] = {
+            "severity": record.levelname,
             "level": record.levelname,
             "logger": record.name,
-            "message": record.getMessage(),
+            "message": redact_secrets(record.getMessage()),
         }
+        for key in ("request_id", "endpoint", "status_code", "latency_ms", "mode"):
+            val = getattr(record, key, None)
+            if val is not None:
+                payload[key] = val
         return json.dumps(payload, ensure_ascii=True)
 
 
@@ -39,13 +48,16 @@ def _configure_logging() -> None:
         root.addHandler(handler)
     root.setLevel(logging.INFO)
     root.propagate = False
+    logging.getLogger("google_genai._api_client").setLevel(logging.WARNING)
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     _configure_logging()
     settings = get_settings()
-    ensure_sample_assets(settings.samples_dir)
+    settings.sync_api_key_env()
+    # Uses pre-generated build-time PNGs when present, avoiding cold-start re-encoding.
+    get_sample_boxes(settings.samples_dir)
     store = get_store(settings)
     try:
         cleaned = store.cleanup_expired_ephemeral(settings.ephemeral_ttl_seconds)
@@ -60,6 +72,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         settings.app_version,
     )
     yield
+    await shutdown_active_voice_sockets()
 
 
 def create_app() -> FastAPI:
@@ -77,28 +90,75 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "Accept"],
     )
+
+    _csp = (
+        "default-src 'self'; "
+        "img-src 'self' data: blob:; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        "font-src 'self' https://fonts.gstatic.com data:; "
+        "connect-src 'self' ws: wss:; "
+        "script-src 'self'; "
+        "frame-ancestors 'none'; "
+        "base-uri 'self'"
+    )
+
+    access_logger = logging.getLogger("rxbridge.access")
+
+    @app.middleware("http")
+    async def security_and_access_middleware(request: Request, call_next):
+        req_id = (request.headers.get("x-request-id") or "").strip()[:64] or uuid.uuid4().hex[:16]
+        t0 = time.perf_counter()
+        response = await call_next(request)
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+
+        response.headers.setdefault("X-Request-ID", req_id)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault(
+            "Permissions-Policy", "camera=(self), microphone=(self), geolocation=()"
+        )
+        if not request.url.path.startswith(("/docs", "/redoc", "/openapi.json")):
+            response.headers.setdefault("Content-Security-Policy", _csp)
+
+        # Structured access log with zero query strings, request bodies, OCR text, or PII.
+        access_logger.info(
+            "http_request",
+            extra={
+                "request_id": req_id,
+                "endpoint": f"{request.method} {request.url.path}",
+                "status_code": response.status_code,
+                "latency_ms": latency_ms,
+                "mode": settings.mode,
+            },
+        )
+        return response
+
+    def _health_payload() -> HealthResponse:
+        return HealthResponse(
+            status="ok",
+            mode=settings.mode,
+            storage=settings.storage_backend,
+            version=settings.app_version,
+            gemini_mode=settings.mode,
+            storage_backend="gcp" if settings.storage_backend == "firestore" else "local",
+        )
 
     @app.get("/healthz", response_model=HealthResponse, tags=["Health"])
     async def healthz() -> HealthResponse:
-        return HealthResponse(
-            status="ok",
-            mode=settings.mode,
-            storage=settings.storage_backend,
-            version=settings.app_version,
-        )
+        return _health_payload()
 
     @app.get("/health", response_model=HealthResponse, tags=["Health"])
     async def health() -> HealthResponse:
-        return HealthResponse(
-            status="ok",
-            mode=settings.mode,
-            storage=settings.storage_backend,
-            version=settings.app_version,
-        )
+        return _health_payload()
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    async def favicon() -> Response:
+        return Response(status_code=204)
 
     app.include_router(demo.router)
     app.include_router(prescriptions.router)

@@ -22,6 +22,11 @@ ENV PORT=8080 \
     STATIC_DIR=/app/frontend/dist \
     DATA_DIR=/app/tmp_data
 
+# Install DejaVu fonts so Pillow renders crisp sample Rx/strip PNGs on Linux.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app/backend
 
 COPY backend/requirements.txt ./
@@ -29,18 +34,22 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 RUN groupadd --gid 10001 appgroup \
     && useradd --uid 10000 --gid appgroup --create-home --shell /bin/sh appuser \
-    && mkdir -p /app/tmp_data /app/backend/app/assets/samples
+    && mkdir -p /app/tmp_data /app/backend/app/assets/samples \
+    && chown -R appuser:appgroup /app/tmp_data /app/backend/app/assets
 
 COPY --chown=appuser:appgroup backend/ /app/backend/
 COPY --from=frontend-builder --chown=appuser:appgroup /app/frontend/dist /app/frontend/dist
 
-RUN chown -R appuser:appgroup /app/tmp_data /app/backend/app/assets
-
 USER appuser
+
+# Pre-generate sample PNGs with DejaVu fonts and pre-compile bytecode for faster cold starts.
+RUN python -c "from pathlib import Path; from app.services.sample_assets import ensure_sample_assets; ensure_sample_assets(Path('/app/backend/app/assets/samples'))" \
+    && python -m compileall -q /app/backend/app
 
 EXPOSE 8080
 
+# Use /health (not /healthz) because Cloud Run GFE reserves /healthz on *.run.app.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-    CMD python -c "import os, urllib.request; port = os.environ.get('PORT', '8080'); urllib.request.urlopen(f'http://127.0.0.1:{port}/healthz', timeout=3)" || exit 1
+    CMD python -c "import os, urllib.request; port = os.environ.get('PORT', '8080'); urllib.request.urlopen(f'http://127.0.0.1:{port}/health', timeout=3)" || exit 1
 
 CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8080}"]

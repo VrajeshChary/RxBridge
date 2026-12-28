@@ -731,14 +731,28 @@ def test_security_path_traversal_oversize_and_invalid_inputs(client: TestClient)
         r = client.get(path)
         assert r.status_code in (400, 404), f"Unexpected status {r.status_code} for {path}"
 
-    # Oversized upload (>10 MB) rejected with 422.
+    # Oversized upload (>10 MB) rejected with 413 PAYLOAD_TOO_LARGE.
     big_bytes = b"\x89PNG\r\n\x1a\n" + (b"0" * (10 * 1024 * 1024 + 1024))
     r_big = client.post(
         "/api/prescriptions/extract",
         files=[("files", ("huge.png", big_bytes, "image/png"))],
     )
-    assert r_big.status_code == 422
-    assert r_big.json()["code"] == "IMAGE_QUALITY_REJECTED"
+    assert r_big.status_code == 413
+    assert r_big.json()["code"] == "PAYLOAD_TOO_LARGE"
+
+    # Spoofed executable / SVG markup rejected with 415 UNSUPPORTED_MEDIA_TYPE.
+    r_svg = client.post(
+        "/api/prescriptions/extract",
+        files=[("files", ("rx.svg", b"<svg xmlns='http://www.w3.org/2000/svg'></svg>", "image/svg+xml"))],
+    )
+    assert r_svg.status_code == 415
+    assert r_svg.json()["code"] == "UNSUPPORTED_MEDIA_TYPE"
+    r_exe = client.post(
+        "/api/prescriptions/extract",
+        files=[("files", ("rx.png", b"MZ\x90\x00not_a_png", "image/png"))],
+    )
+    assert r_exe.status_code == 415
+    assert r_exe.json()["code"] == "UNSUPPORTED_MEDIA_TYPE"
 
     # Unknown scenario / malformed JSON / missing session.
     assert client.post("/api/demo/scenario-z").status_code == 404

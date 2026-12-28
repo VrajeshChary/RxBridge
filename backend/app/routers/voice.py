@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, WebSocket
+from fastapi.responses import JSONResponse
 
 from app.config import Settings, get_settings
+from app.rate_limit import extract_client_ip, rate_limiter
 from app.schemas import ChatRequest, ChatResponse, LanguageCode, VoiceServerEvent
+from app.services.errors import LiveUpstreamError
 from app.services.live_voice import answer_grounded_chat, handle_voice_websocket
 from app.storage import get_store
 
@@ -16,19 +19,35 @@ router = APIRouter(tags=["Voice & Chat"])
 async def chat_with_care_plan(
     session_id: str,
     payload: ChatRequest,
+    request: Request,
     settings: Settings = Depends(get_settings),
-) -> ChatResponse:
+) -> ChatResponse | JSONResponse:
     """Grounded multilingual Q&A fallback supporting en, te, hi, ta, Tenglish, and Hinglish."""
+    allowed, retry_after = rate_limiter.check(
+        f"chat:{extract_client_ip(request)}", settings.rate_limit_per_minute
+    )
+    if not allowed:
+        return JSONResponse(
+            status_code=429,
+            headers={"Retry-After": str(retry_after)},
+            content={"detail": "Too many chat requests. Please retry shortly.", "code": "RATE_LIMITED"},
+        )
     store = get_store(settings)
     session = store.get_session(session_id)
     if session is None:
         raise HTTPException(status_code=404, detail="Session not found or wiped.")
-    return await answer_grounded_chat(
-        session=session,
-        message=payload.message,
-        lang=payload.language,
-        settings=settings,
-    )
+    try:
+        return await answer_grounded_chat(
+            session=session,
+            message=payload.message,
+            lang=payload.language,
+            settings=settings,
+        )
+    except LiveUpstreamError as exc:
+        return JSONResponse(
+            status_code=503,
+            content={"detail": exc.detail, "code": "UPSTREAM_AI_UNAVAILABLE", "retryable": exc.retryable},
+        )
 
 
 @router.websocket("/ws/voice/{session_id}")
@@ -39,6 +58,21 @@ async def voice_websocket(
     settings: Settings = Depends(get_settings),
 ) -> None:
     """Bidirectional Gemini Live API WebSocket proxy (gemini-live-1, v1beta)."""
+    allowed, _retry_after = rate_limiter.check(
+        f"voice:{extract_client_ip(websocket)}", settings.rate_limit_per_minute
+    )
+    if not allowed:
+        await websocket.accept()
+        await websocket.send_text(
+            VoiceServerEvent(
+                type="fallback_required",
+                reason="Rate limit reached for live voice; using grounded text Q&A fallback.",
+                chat_endpoint=f"/api/chat/{session_id}",
+                language=lang,
+            ).model_dump_json(exclude_none=True)
+        )
+        await websocket.close(code=1000)
+        return
     store = get_store(settings)
     session = store.get_session(session_id)
     if session is None:

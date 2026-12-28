@@ -3,12 +3,9 @@ import {
   AlertTriangle,
   ArrowRight,
   Camera,
-  FileText,
   Lock,
-  Pill,
   RefreshCw,
   ShieldAlert,
-  ShieldCheck,
   Upload,
   X,
 } from "lucide-react";
@@ -17,7 +14,12 @@ import type {
   QualityRejectError,
   ScenarioId,
 } from "../types/rx";
-import { DEMO_SCENARIO_LABELS } from "../lib/domain";
+import { DEMO_SCENARIO_LABELS, formatDocumentType } from "../lib/domain";
+import {
+  prepareUploadFile,
+  type PreparedUploadFile,
+} from "../lib/imagePrep";
+import { PipelineTrace } from "./PipelineTrace";
 
 export interface UploadPanelProps {
   scenarios: readonly DemoScenarioSummary[];
@@ -26,6 +28,7 @@ export interface UploadPanelProps {
   isLoadingScenario: ScenarioId | null;
   qualityError: QualityRejectError | null;
   generalError: string | null;
+  generalErrorRetryable?: boolean;
   wipeNotice: string | null;
   onExtract: (rxFiles: File[], stripFiles: File[]) => void;
   onLaunchDemo: (scenarioId: ScenarioId) => void;
@@ -58,27 +61,35 @@ export function UploadPanel({
   isLoadingScenario,
   qualityError,
   generalError,
+  generalErrorRetryable = false,
   wipeNotice,
   onExtract,
   onLaunchDemo,
   onDismissErrors,
 }: UploadPanelProps) {
-  const [rxFiles, setRxFiles] = useState<File[]>([]);
-  const [stripFiles, setStripFiles] = useState<File[]>([]);
+  const [rxFiles, setRxFiles] = useState<PreparedUploadFile[]>([]);
+  const [stripFiles, setStripFiles] = useState<PreparedUploadFile[]>([]);
+  const [isPreparing, setIsPreparing] = useState(false);
   const [dragTarget, setDragTarget] = useState<"rx" | "strip" | null>(null);
 
   const rxInputRef = useRef<HTMLInputElement | null>(null);
   const rxCameraRef = useRef<HTMLInputElement | null>(null);
   const stripInputRef = useRef<HTMLInputElement | null>(null);
 
-  function addFiles(target: "rx" | "strip", list: FileList | null) {
+  async function addFiles(target: "rx" | "strip", list: FileList | null) {
     if (!list || list.length === 0) return;
     onDismissErrors();
-    const incoming = Array.from(list);
-    if (target === "rx") {
-      setRxFiles((prev) => [...prev, ...incoming]);
-    } else {
-      setStripFiles((prev) => [...prev, ...incoming]);
+    setIsPreparing(true);
+    try {
+      const incoming = Array.from(list);
+      const prepared = await Promise.all(incoming.map((f) => prepareUploadFile(f)));
+      if (target === "rx") {
+        setRxFiles((prev) => [...prev, ...prepared]);
+      } else {
+        setStripFiles((prev) => [...prev, ...prepared]);
+      }
+    } finally {
+      setIsPreparing(false);
     }
   }
 
@@ -93,12 +104,15 @@ export function UploadPanel({
   function handleDrop(target: "rx" | "strip", event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
     setDragTarget(null);
-    addFiles(target, event.dataTransfer.files);
+    void addFiles(target, event.dataTransfer.files);
   }
 
   function handleSubmit() {
-    if (rxFiles.length === 0 || isExtracting) return;
-    onExtract(rxFiles, stripFiles);
+    if (rxFiles.length === 0 || isExtracting || isPreparing) return;
+    onExtract(
+      rxFiles.map((p) => p.file),
+      stripFiles.map((p) => p.file),
+    );
   }
 
   function handleRetakeReset() {
@@ -119,6 +133,10 @@ export function UploadPanel({
       expectedGate: serverCard?.expected_gate ?? id === "scenario-b",
     };
   });
+
+  const hasBlurryQueuedFile = [...rxFiles, ...stripFiles].some(
+    (item) => item.qualityLevel === "blurry" || item.qualityLevel === "warn",
+  );
 
   return (
     <section className="rx-fade-in mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
@@ -143,15 +161,11 @@ export function UploadPanel({
 
       {/* Hero header */}
       <div className="mb-8 max-w-3xl">
-        <p className="mb-2 inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-[0.75rem] font-semibold uppercase tracking-wider text-teal-dark">
-          <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-          Prescription and blister strip check
-        </p>
-        <h1 className="text-[2rem] font-semibold leading-[1.12] tracking-[-0.03em] text-ink sm:text-[2.5rem]">
-          Turn prescriptions and pill strips into a verified care plan.
+        <h1 className="text-[2rem] font-semibold leading-[1.12] tracking-[-0.03em] text-ink sm:text-[2.4rem]">
+          Scan Prescription &amp; Strips
         </h1>
-        <p className="text-muted-accessible mt-3 text-[1rem] leading-relaxed text-ink-muted">
-          Upload handwritten prescriptions, discharge summary PDFs, or blister strips. Inspect every extracted line beside its source bounding box, catch hidden duplicate molecules, and hear instructions in English, Telugu, Hindi, or Tamil.
+        <p className="text-muted-accessible mt-2.5 text-[1rem] leading-relaxed text-ink-muted">
+          Upload prescription photos, discharge PDFs, or blister strips to review each line beside its bounding box and check for duplicate active ingredients.
         </p>
       </div>
 
@@ -168,9 +182,19 @@ export function UploadPanel({
                 <AlertTriangle className="h-5 w-5" aria-hidden="true" />
               </span>
               <div>
-                <h2 className="text-[1rem] font-semibold text-ink">
-                  Retake required before extraction
-                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-[1rem] font-semibold text-ink">
+                    Retake required before extraction
+                  </h2>
+                  {qualityError.quality_check.document_type && (
+                    <span
+                      data-testid="quality-reject-doctype"
+                      className="rounded-full border border-amber-border/60 bg-canvas px-2.5 py-0.5 text-[0.72rem] font-semibold text-ink"
+                    >
+                      Detected: {formatDocumentType(qualityError.quality_check.document_type)}
+                    </span>
+                  )}
+                </div>
                 <p className="mt-1 text-[0.9rem] font-medium text-ink">
                   {qualityError.retake_prompt}
                 </p>
@@ -198,25 +222,39 @@ export function UploadPanel({
         </div>
       )}
 
-      {/* General extraction error */}
+      {/* General extraction / HTTP 503 upstream error */}
       {generalError !== null && qualityError === null && (
         <div
           role="alert"
           data-testid="general-error-alert"
-          className="mb-6 flex items-start justify-between gap-3 rounded-xl border border-crimson-border/50 bg-crimson-fill p-4 text-[0.9rem] text-crimson"
+          className="mb-6 flex flex-wrap items-start justify-between gap-3 rounded-xl border border-crimson-border/50 bg-crimson-fill p-4 text-[0.9rem] text-crimson"
         >
           <div className="flex items-start gap-2.5">
             <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
             <span>{generalError}</span>
           </div>
-          <button
-            type="button"
-            onClick={onDismissErrors}
-            className="rounded-md p-1 hover:bg-crimson/10"
-            aria-label="Dismiss error"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            {generalErrorRetryable && rxFiles.length > 0 && (
+              <button
+                type="button"
+                disabled={isExtracting}
+                onClick={handleSubmit}
+                data-testid="extract-retry-btn"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[0.8rem] font-semibold text-canvas transition-colors hover:bg-teal disabled:opacity-50"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Retry</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onDismissErrors}
+              className="rounded-md p-1 hover:bg-crimson/10"
+              aria-label="Dismiss error"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -237,23 +275,13 @@ export function UploadPanel({
           }`}
         >
           <div>
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-surface text-ink">
-                  <FileText className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <div>
-                  <h2 className="text-[1.05rem] font-semibold text-ink">
-                    Prescription or discharge PDF
-                  </h2>
-                  <p className="text-muted-accessible text-[0.82rem] text-ink-subtle">
-                    Required. JPEG, PNG, WEBP, or multi-page PDF up to 10 MB.
-                  </p>
-                </div>
-              </div>
-              <span className="shrink-0 whitespace-nowrap rounded-full bg-teal-tint px-2.5 py-0.5 text-[0.7rem] font-semibold text-teal-dark">
-                Step 1
-              </span>
+            <div>
+              <h2 className="text-[1.05rem] font-semibold text-ink">
+                Prescription or discharge PDF
+              </h2>
+              <p className="text-muted-accessible mt-0.5 text-[0.82rem] text-ink-subtle">
+                JPEG, PNG, WEBP, or multi-page PDF up to 10 MB.
+              </p>
             </div>
 
             <div className="mt-5 flex flex-wrap gap-2.5">
@@ -281,7 +309,7 @@ export function UploadPanel({
                 className="hidden"
                 data-testid="rx-file-input"
                 onChange={(e) => {
-                  addFiles("rx", e.target.files);
+                  void addFiles("rx", e.target.files);
                   e.target.value = "";
                 }}
               />
@@ -292,7 +320,7 @@ export function UploadPanel({
                 capture="environment"
                 className="hidden"
                 onChange={(e) => {
-                  addFiles("rx", e.target.files);
+                  void addFiles("rx", e.target.files);
                   e.target.value = "";
                 }}
               />
@@ -300,20 +328,40 @@ export function UploadPanel({
 
             {rxFiles.length > 0 ? (
               <ul className="mt-4 space-y-2" aria-label="Selected prescription files">
-                {rxFiles.map((file, idx) => (
+                {rxFiles.map((item, idx) => (
                   <li
-                    key={`${file.name}-${idx}`}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-[0.82rem]"
+                    key={`${item.originalName}-${idx}`}
+                    data-testid={`rx-queued-file-${idx}`}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-[0.82rem]"
                   >
-                    <span className="truncate font-medium text-ink">{file.name}</span>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="truncate font-medium text-ink">
+                        {item.originalName}
+                      </span>
+                      <span
+                        data-testid={`quality-badge-${idx}`}
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[0.68rem] font-semibold ${
+                          item.qualityLevel === "blurry"
+                            ? "bg-crimson-fill text-crimson"
+                            : item.qualityLevel === "warn"
+                              ? "bg-amber-fill text-amber"
+                              : item.qualityLevel === "crisp"
+                                ? "bg-teal-tint text-teal-dark"
+                                : "bg-surface-muted text-ink-subtle"
+                        }`}
+                      >
+                        {item.qualityLabel}
+                      </span>
+                    </div>
                     <div className="flex shrink-0 items-center gap-2">
                       <span className="tabular-nums text-ink-subtle">
-                        {formatBytes(file.size)}
+                        {formatBytes(item.preparedBytes)}
+                        {item.compressed ? " (optimized)" : ""}
                       </span>
                       <button
                         type="button"
                         onClick={() => removeFile("rx", idx)}
-                        aria-label={`Remove ${file.name}`}
+                        aria-label={`Remove ${item.originalName}`}
                         className="rounded p-1 text-ink-subtle hover:bg-surface-muted hover:text-crimson"
                       >
                         <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -323,9 +371,9 @@ export function UploadPanel({
                 ))}
               </ul>
             ) : (
-              <div className="mt-4 rounded-xl border border-dashed border-border-strong bg-surface/60 px-4 py-5 text-center text-[0.83rem] text-ink-subtle">
+              <p className="mt-4 border-t border-dashed border-border pt-3 text-[0.82rem] text-ink-subtle">
                 Drop prescription photos or discharge PDFs here. Duplicate pages merge automatically.
-              </div>
+              </p>
             )}
           </div>
         </div>
@@ -345,23 +393,13 @@ export function UploadPanel({
           }`}
         >
           <div>
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-surface text-ink">
-                  <Pill className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <div>
-                  <h2 className="text-[1.05rem] font-semibold text-ink">
-                    Physical blister strips
-                  </h2>
-                  <p className="text-muted-accessible text-[0.82rem] text-ink-subtle">
-                    Optional. Cross-check dispensed tablets against prescribed strength.
-                  </p>
-                </div>
-              </div>
-              <span className="shrink-0 whitespace-nowrap rounded-full bg-surface-muted px-2.5 py-0.5 text-[0.7rem] font-semibold text-ink-muted">
-                Optional
-              </span>
+            <div>
+              <h2 className="text-[1.05rem] font-semibold text-ink">
+                Physical blister strips
+              </h2>
+              <p className="text-muted-accessible mt-0.5 text-[0.82rem] text-ink-subtle">
+                Optional. Compare dispensed tablets against prescribed strength.
+              </p>
             </div>
 
             <div className="mt-5 flex flex-wrap gap-2.5">
@@ -381,7 +419,7 @@ export function UploadPanel({
                 className="hidden"
                 data-testid="strip-file-input"
                 onChange={(e) => {
-                  addFiles("strip", e.target.files);
+                  void addFiles("strip", e.target.files);
                   e.target.value = "";
                 }}
               />
@@ -389,20 +427,38 @@ export function UploadPanel({
 
             {stripFiles.length > 0 ? (
               <ul className="mt-4 space-y-2" aria-label="Selected blister strip files">
-                {stripFiles.map((file, idx) => (
+                {stripFiles.map((item, idx) => (
                   <li
-                    key={`${file.name}-${idx}`}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-[0.82rem]"
+                    key={`${item.originalName}-${idx}`}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-[0.82rem]"
                   >
-                    <span className="truncate font-medium text-ink">{file.name}</span>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="truncate font-medium text-ink">
+                        {item.originalName}
+                      </span>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[0.68rem] font-semibold ${
+                          item.qualityLevel === "blurry"
+                            ? "bg-crimson-fill text-crimson"
+                            : item.qualityLevel === "warn"
+                              ? "bg-amber-fill text-amber"
+                              : item.qualityLevel === "crisp"
+                                ? "bg-teal-tint text-teal-dark"
+                                : "bg-surface-muted text-ink-subtle"
+                        }`}
+                      >
+                        {item.qualityLabel}
+                      </span>
+                    </div>
                     <div className="flex shrink-0 items-center gap-2">
                       <span className="tabular-nums text-ink-subtle">
-                        {formatBytes(file.size)}
+                        {formatBytes(item.preparedBytes)}
+                        {item.compressed ? " (optimized)" : ""}
                       </span>
                       <button
                         type="button"
                         onClick={() => removeFile("strip", idx)}
-                        aria-label={`Remove ${file.name}`}
+                        aria-label={`Remove ${item.originalName}`}
                         className="rounded p-1 text-ink-subtle hover:bg-surface-muted hover:text-crimson"
                       >
                         <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -412,13 +468,27 @@ export function UploadPanel({
                 ))}
               </ul>
             ) : (
-              <div className="mt-4 rounded-xl border border-dashed border-border-strong bg-surface/60 px-4 py-5 text-center text-[0.83rem] text-ink-subtle">
-                Drop foil strip photos here to catch pharmacy strength mismatches. You can also add strips later in the Audit Room.
-              </div>
+              <p className="mt-4 border-t border-dashed border-border pt-3 text-[0.82rem] text-ink-subtle">
+                Drop foil strip photos here, or add them later in the Audit Room.
+              </p>
             )}
           </div>
         </div>
       </div>
+
+      {/* Inline non-blocking client-side blur warning */}
+      {hasBlurryQueuedFile && (
+        <div
+          role="status"
+          data-testid="client-blur-warning"
+          className="mt-4 flex items-center gap-2.5 rounded-xl border border-amber-border bg-amber-fill px-4 py-2.5 text-[0.84rem] text-ink"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0 text-amber" aria-hidden="true" />
+          <span>
+            Photo appears blurry. Retake in bright light for sharper extraction, or continue to upload.
+          </span>
+        </div>
+      )}
 
       {/* Primary Extract CTA + Privacy Notice */}
       <div className="mt-5 flex flex-col gap-4 rounded-2xl border border-border bg-surface px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
@@ -436,37 +506,43 @@ export function UploadPanel({
 
         <button
           type="button"
-          disabled={rxFiles.length === 0 || isExtracting}
+          disabled={rxFiles.length === 0 || isExtracting || isPreparing}
           onClick={handleSubmit}
           data-testid="extract-submit-btn"
           className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-teal px-5 py-2.5 text-[0.9rem] font-semibold text-canvas transition-colors hover:bg-teal-dark disabled:cursor-not-allowed disabled:bg-border-strong disabled:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
         >
-          <span>{isExtracting ? "Extracting medications..." : "Extract and open Audit Room"}</span>
+          <span>
+            {isPreparing
+              ? "Checking image quality..."
+              : isExtracting
+                ? "Extracting medications..."
+                : "Extract and open Audit Room"}
+          </span>
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
+      {/* Live AI pipeline trace while extracting */}
+      {isExtracting && (
+        <div className="mt-4">
+          <PipelineTrace mode="active" activePhase="extract" />
+        </div>
+      )}
+
       {/* Judge Demo Mode 3-card launch grid */}
       <div className="mt-12">
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <h2 className="text-[1.25rem] font-semibold tracking-[-0.02em] text-ink">
-              Judge demo scenarios
-            </h2>
-            <p className="text-muted-accessible mt-1 text-[0.88rem] text-ink-muted">
-              Launch a complete prescription audit in one click. Works offline with deterministic sample images and bounding boxes.
-            </p>
-          </div>
-          <span className="rounded-full border border-border bg-surface px-3 py-1 text-[0.72rem] font-semibold uppercase tracking-wide text-ink-subtle">
-            Offline sample scenarios
-          </span>
+        <div className="mb-4">
+          <h2 className="text-[1.25rem] font-semibold tracking-[-0.02em] text-ink">
+            Judge demo scenarios
+          </h2>
+          <p className="text-muted-accessible mt-1 text-[0.88rem] text-ink-muted">
+            Run a sample prescription audit offline with pre-aligned bounding boxes.
+          </p>
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {demoCards.map((card) => {
             const isBusy = isLoadingScenario === card.id;
-            const isGate = card.expectedGate;
-            const isMismatch = card.id === "scenario-c";
 
             return (
               <button
@@ -479,15 +555,7 @@ export function UploadPanel({
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-[0.7rem] font-semibold uppercase tracking-wide ${
-                        isGate
-                          ? "bg-amber-fill text-amber"
-                          : isMismatch
-                            ? "bg-crimson-fill text-crimson"
-                            : "bg-teal-tint text-teal-dark"
-                      }`}
-                    >
+                    <span className="rounded-full bg-surface-muted px-2.5 py-0.5 text-[0.7rem] font-semibold uppercase tracking-wide text-ink-muted">
                       {card.highlightTag}
                     </span>
                     <span className="text-[0.72rem] font-medium uppercase tracking-wide text-ink-subtle">

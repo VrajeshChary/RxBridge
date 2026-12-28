@@ -1,10 +1,8 @@
 import {
   Check,
-  ShieldCheck,
   Trash2,
   Type,
   EyeOff,
-  AlertCircle,
 } from "lucide-react";
 import type {
   AppMode,
@@ -93,9 +91,9 @@ export function Header({
   }
 
   return (
-    <header className="no-print sticky top-0 z-40 border-b border-border bg-canvas/95 backdrop-blur-sm">
+    <header className="no-print border-b border-border bg-canvas/95 backdrop-blur-sm lg:sticky lg:top-0 lg:z-40">
       {/* Row 1: Brand, status pill, accessibility & privacy controls */}
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:gap-3 sm:px-6 sm:py-3 lg:px-8">
         <button
           type="button"
           onClick={onGoHome}
@@ -122,34 +120,29 @@ export function Header({
               />
             </svg>
           </span>
-          <div className="leading-tight">
-            <div className="flex items-center gap-2">
-              <span className="text-[1.05rem] font-semibold tracking-[-0.02em] text-ink">
-                RxBridge AI
-              </span>
-              {mode !== null && (
+          <div className="flex items-center gap-2">
+            <span className="text-[1.05rem] font-semibold tracking-[-0.02em] text-ink">
+              RxBridge AI
+            </span>
+            {mode !== null && (
+              <span
+                className={
+                  mode === "live"
+                    ? "inline-flex items-center gap-1.5 rounded-full border border-teal/30 bg-teal-tint px-2 py-0.5 text-[0.7rem] font-semibold uppercase tracking-wide text-teal-dark"
+                    : "inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-surface px-2 py-0.5 text-[0.7rem] font-semibold uppercase tracking-wide text-ink-muted"
+                }
+                data-testid="mode-pill"
+              >
                 <span
                   className={
                     mode === "live"
-                      ? "inline-flex items-center gap-1.5 rounded-full border border-teal/30 bg-teal-tint px-2 py-0.5 text-[0.7rem] font-semibold uppercase tracking-wide text-teal-dark"
-                      : "inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-surface px-2 py-0.5 text-[0.7rem] font-semibold uppercase tracking-wide text-ink-muted"
+                      ? "h-1.5 w-1.5 rounded-full bg-teal"
+                      : "h-1.5 w-1.5 rounded-full bg-ink-subtle"
                   }
-                  data-testid="mode-pill"
-                >
-                  <span
-                    className={
-                      mode === "live"
-                        ? "h-1.5 w-1.5 rounded-full bg-teal"
-                        : "h-1.5 w-1.5 rounded-full bg-ink-subtle"
-                    }
-                  />
-                  {mode === "live" ? "Live Gemini 4" : "Demo Mode"}
-                </span>
-              )}
-            </div>
-            <p className="text-muted-accessible text-[0.74rem] text-ink-subtle">
-              Prescription safety and multilingual voice guide
-            </p>
+                />
+                {mode === "live" ? "Live" : "Demo"}
+              </span>
+            )}
           </div>
         </button>
 
@@ -216,7 +209,7 @@ export function Header({
           {/* 4-step horizontal stepper */}
           <nav
             aria-label="Workflow steps"
-            className="no-scrollbar flex items-center gap-1 overflow-x-auto sm:flex-wrap sm:overflow-visible"
+            className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5"
           >
             {STEPS.map((step, idx) => {
               const isActive = activeStep === step.id;
@@ -260,7 +253,7 @@ export function Header({
                   </button>
                   {idx < STEPS.length - 1 && (
                     <span
-                      className="mx-1 h-px w-4 bg-border-strong/70"
+                      className="mx-1 hidden h-px w-4 bg-border-strong/70 sm:inline-block"
                       aria-hidden="true"
                     />
                   )}
@@ -270,7 +263,7 @@ export function Header({
           </nav>
 
           {/* 1-click Judge Demo scenario switcher */}
-          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5">
             <span className="shrink-0 pr-1 text-[0.7rem] font-semibold uppercase tracking-wider text-ink-subtle">
               Judge demo:
             </span>
@@ -285,17 +278,12 @@ export function Header({
                   disabled={isLoadingScenario !== null}
                   onClick={() => onLaunchDemo(id)}
                   data-testid={`header-demo-${id}`}
-                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1 text-[0.75rem] font-medium transition-colors disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal ${
+                  className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-md border px-2.5 py-1 text-[0.75rem] font-medium transition-colors disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal ${
                     isCurrent
                       ? "border-teal bg-teal-tint text-teal-dark"
                       : "border-border bg-canvas text-ink hover:border-border-strong hover:bg-surface-muted"
                   }`}
                 >
-                  {id === "scenario-b" ? (
-                    <AlertCircle className="h-3 w-3 text-amber" aria-hidden="true" />
-                  ) : (
-                    <ShieldCheck className="h-3 w-3 text-teal" aria-hidden="true" />
-                  )}
                   <span>
                     {isBusy ? "Loading..." : `${meta.shortTitle}: ${meta.chipTitle}`}
                   </span>

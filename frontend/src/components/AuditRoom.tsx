@@ -12,7 +12,7 @@ import {
   Clock,
   GitMerge,
   Lock,
-  Pill,
+  RefreshCw,
   RotateCcw,
   ShieldCheck,
   Upload,
@@ -33,8 +33,10 @@ import {
   formatFoodShort,
   getUnconfirmedFlaggedIds,
   isAsNeededDrug,
+  isCancelledDrug,
 } from "../lib/domain";
 import { resolveAssetUrl } from "../lib/api";
+import { PipelineTrace } from "./PipelineTrace";
 
 export interface AuditRoomProps {
   session: SessionState;
@@ -42,6 +44,7 @@ export interface AuditRoomProps {
   isUploadingStrips: boolean;
   hitlError: HitlGateError | null;
   actionError: string | null;
+  actionErrorRetryable?: boolean;
   onConfirmSession: (drugs: ExtractedDrug[]) => void;
   onUploadStrips: (files: File[]) => void;
   onClearErrors: () => void;
@@ -61,6 +64,7 @@ export function AuditRoom({
   isUploadingStrips,
   hitlError,
   actionError,
+  actionErrorRetryable = false,
   onConfirmSession,
   onUploadStrips,
   onClearErrors,
@@ -219,14 +223,11 @@ export function AuditRoom({
       {/* Header row */}
       <div className="mb-5 flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-[0.75rem] font-semibold uppercase tracking-wider text-teal-dark">
-            Step 2: Human-in-the-loop verification
-          </p>
-          <h1 className="mt-1 text-[1.5rem] font-semibold tracking-[-0.025em] text-ink sm:text-[1.75rem]">
+          <h1 className="text-[1.5rem] font-semibold tracking-[-0.025em] text-ink sm:text-[1.75rem]">
             Audit Room
           </h1>
           <p className="text-muted-accessible mt-1 text-[0.88rem] text-ink-muted">
-            Match each highlighted bounding box to its medication card. Confirm every amber row before safety analysis unlocks.
+            Match each bounding box to its row and confirm every amber entry before safety checks run.
           </p>
         </div>
 
@@ -243,19 +244,29 @@ export function AuditRoom({
               <>
                 <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>
-                  {totalBlockedCount} flagged{" "}
-                  {totalBlockedCount === 1 ? "item" : "items"} unconfirmed
+                  Confirm {totalBlockedCount} Unclear{" "}
+                  {totalBlockedCount === 1 ? "Entry" : "Entries"}
                 </span>
               </>
             ) : (
               <>
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Safety gate unlocked</span>
+                <span>All Entries Verified</span>
               </>
             )}
           </span>
         </div>
       </div>
+
+      {/* AI pipeline timing trace */}
+      <PipelineTrace mode="summary" timings={session.pipeline_telemetry ?? []} />
+
+      {/* Active verification pipeline trace while confirming */}
+      {isConfirming && (
+        <div className="mb-5">
+          <PipelineTrace mode="active" activePhase="confirm" />
+        </div>
+      )}
 
       {/* INV-06 Deduplication banner */}
       {dedup.duplicates_merged > 0 && (
@@ -296,16 +307,29 @@ export function AuditRoom({
       {actionError !== null && (
         <div
           role="alert"
-          className="mb-5 rounded-xl border border-crimson-border/50 bg-crimson-fill px-4 py-3 text-[0.88rem] text-crimson"
+          data-testid="audit-action-error"
+          className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-crimson-border/50 bg-crimson-fill px-4 py-3 text-[0.88rem] text-crimson"
         >
-          {actionError}
+          <span>{actionError}</span>
+          {actionErrorRetryable && (
+            <button
+              type="button"
+              disabled={isConfirming}
+              onClick={() => onConfirmSession(drugs)}
+              data-testid="audit-retry-btn"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[0.8rem] font-semibold text-canvas transition-colors hover:bg-teal disabled:opacity-50"
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Retry</span>
+            </button>
+          )}
         </div>
       )}
 
       {/* Split-screen workspace */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-12">
         {/* LEFT: Image viewer + aligned SVG bounding boxes */}
-        <div className="flex flex-col gap-4 lg:col-span-6 xl:col-span-7">
+        <div className="flex flex-col gap-4 md:col-span-6 lg:col-span-7">
           <div className="overflow-hidden rounded-2xl border border-border bg-canvas">
             {/* Viewer toolbar */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface px-4 py-2.5">
@@ -332,6 +356,14 @@ export function AuditRoom({
                 ) : (
                   <span className="text-[0.8rem] font-medium text-ink-subtle">
                     Source image
+                  </span>
+                )}
+                {(session.quality_check.rotation_applied_degrees ?? 0) !== 0 && (
+                  <span
+                    data-testid="rotation-applied-badge"
+                    className="ml-1 rounded-full bg-surface-muted px-2 py-0.5 text-[0.7rem] font-medium text-ink-muted"
+                  >
+                    Rotated {session.quality_check.rotation_applied_degrees}° upright
                   </span>
                 )}
               </div>
@@ -406,16 +438,27 @@ export function AuditRoom({
                   >
                     {drugsOnCurrentPage.map((drug, idx) => {
                       const rect = boxToSvgRect(drug.box_2d);
+                      const cancelled = isCancelledDrug(drug);
                       const needsReview =
-                        drugRequiresHitlReview(drug) && !drug.verified_by_human;
+                        !cancelled &&
+                        drugRequiresHitlReview(drug) &&
+                        !drug.verified_by_human;
                       const isServerFlagged =
-                        serverBlockedIds.has(drug.id) && !drug.verified_by_human;
+                        !cancelled &&
+                        serverBlockedIds.has(drug.id) &&
+                        !drug.verified_by_human;
                       const isSelected =
                         activeDrugId === drug.id || hoveredDrugId === drug.id;
-                      const strokeColor =
-                        needsReview || isServerFlagged ? "#D97706" : "#0D9488";
-                      const fillColor =
-                        needsReview || isServerFlagged ? "#FEF3C7" : "#CCFBF1";
+                      const strokeColor = cancelled
+                        ? "#64748B"
+                        : needsReview || isServerFlagged
+                          ? "#D97706"
+                          : "#0D9488";
+                      const fillColor = cancelled
+                        ? "#F1F5F9"
+                        : needsReview || isServerFlagged
+                          ? "#FEF3C7"
+                          : "#CCFBF1";
 
                       return (
                         <g
@@ -513,18 +556,13 @@ export function AuditRoom({
           {/* Blister strip attachment card */}
           <div className="rounded-2xl border border-border bg-canvas p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-surface text-ink">
-                  <Pill className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <div>
-                  <h2 className="text-[0.9rem] font-semibold text-ink">
-                    Physical blister strips ({session.strip_items.length})
-                  </h2>
-                  <p className="text-[0.76rem] text-ink-subtle">
-                    Attach strip photos to verify dispensed strength before finalizing.
-                  </p>
-                </div>
+              <div>
+                <h2 className="text-[0.9rem] font-semibold text-ink">
+                  Physical blister strips ({session.strip_items.length})
+                </h2>
+                <p className="text-[0.76rem] text-ink-subtle">
+                  Attach strip photos to verify dispensed strength.
+                </p>
               </div>
               <div>
                 <button
@@ -594,7 +632,7 @@ export function AuditRoom({
         </div>
 
         {/* RIGHT: Editable medication cards */}
-        <div className="flex flex-col gap-3 lg:col-span-6 xl:col-span-5">
+        <div className="flex flex-col gap-3 md:col-span-6 lg:col-span-5">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-[1rem] font-semibold text-ink">
               Extracted medications ({drugs.length})
@@ -612,11 +650,23 @@ export function AuditRoom({
 
           <div className="space-y-3">
             {drugs.map((drug, idx) => {
+              const cancelled = isCancelledDrug(drug);
               const needsReview = drugRequiresHitlReview(drug);
-              const unconfirmedReview = needsReview && !drug.verified_by_human;
+              const unconfirmedReview =
+                !cancelled && needsReview && !drug.verified_by_human;
               const isServerBlocked =
-                serverBlockedIds.has(drug.id) && !drug.verified_by_human;
-              const asNeeded = isAsNeededDrug(drug);
+                !cancelled &&
+                serverBlockedIds.has(drug.id) &&
+                !drug.verified_by_human;
+              const asNeeded = !cancelled && isAsNeededDrug(drug);
+              const isWeekly =
+                !cancelled &&
+                (drug.schedule.timing_bucket === "WEEKLY" ||
+                  drug.frequency_normalized === "WEEKLY");
+              const isTapering =
+                !cancelled &&
+                (drug.schedule.timing_bucket === "TAPERING" ||
+                  drug.frequency_normalized === "TAPERING");
               const isSelected =
                 activeDrugId === drug.id || hoveredDrugId === drug.id;
               const confirmedTime = confirmedAtMap[drug.id];
@@ -635,36 +685,76 @@ export function AuditRoom({
                   onClick={() => focusDrugFromCard(drug)}
                   onMouseEnter={() => setHoveredDrugId(drug.id)}
                   onMouseLeave={() => setHoveredDrugId(null)}
-                  className={`rounded-2xl border bg-canvas p-4 transition-colors ${
-                    unconfirmedReview || isServerBlocked
-                      ? isSelected
-                        ? "border-amber-border bg-amber-fill/35 ring-1 ring-amber-border"
-                        : "border-amber-border/80 bg-amber-fill/20"
-                      : isSelected
-                        ? "border-teal ring-1 ring-teal"
-                        : "border-border hover:border-border-strong"
+                  className={`rounded-2xl border p-4 transition-colors ${
+                    cancelled
+                      ? "border-border bg-surface/80 opacity-85"
+                      : unconfirmedReview || isServerBlocked
+                        ? isSelected
+                          ? "border-amber-border bg-amber-fill/35 ring-1 ring-amber-border"
+                          : "border-amber-border/80 bg-amber-fill/20"
+                        : isSelected
+                          ? "border-teal bg-canvas ring-1 ring-teal"
+                          : "border-border bg-canvas hover:border-border-strong"
                   }`}
                 >
                   {/* Card top bar */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span
                         className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-[0.72rem] font-bold tabular-nums text-canvas ${
-                          unconfirmedReview ? "bg-amber" : "bg-teal"
+                          cancelled
+                            ? "bg-ink-subtle"
+                            : unconfirmedReview
+                              ? "bg-amber"
+                              : "bg-teal"
                         }`}
                       >
                         {idx + 1}
                       </span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[0.7rem] font-semibold tabular-nums ${
-                          drug.confidence < 0.85
-                            ? "bg-amber-fill text-amber"
-                            : "bg-teal-tint text-teal-dark"
-                        }`}
-                      >
-                        {formatConfidencePercent(drug.confidence)} confidence
-                      </span>
-                      {asNeeded && (
+                      {cancelled ? (
+                        <span
+                          data-testid={`cancelled-badge-${drug.id}`}
+                          className="rounded-full bg-surface-muted px-2.5 py-0.5 text-[0.7rem] font-semibold text-ink-muted"
+                        >
+                          Cancelled on Rx (Excluded)
+                        </span>
+                      ) : (
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[0.7rem] font-semibold tabular-nums ${
+                            drug.confidence < 0.85
+                              ? "bg-amber-fill text-amber"
+                              : "bg-teal-tint text-teal-dark"
+                          }`}
+                        >
+                          {formatConfidencePercent(drug.confidence)} confidence
+                        </span>
+                      )}
+                      {isWeekly && (
+                        <span className="rounded-full bg-crimson-fill px-2 py-0.5 text-[0.7rem] font-semibold text-crimson">
+                          Weekly
+                        </span>
+                      )}
+                      {isTapering && (
+                        <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[0.7rem] font-semibold text-ink">
+                          Tapering
+                        </span>
+                      )}
+                      {drug.dose_unit && (
+                        <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[0.7rem] font-semibold text-ink-muted">
+                          {drug.dose_unit}
+                        </span>
+                      )}
+                      {drug.schedule.eye_ear_laterality && (
+                        <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[0.7rem] font-semibold text-ink-muted">
+                          Eye/Ear: {drug.schedule.eye_ear_laterality}
+                        </span>
+                      )}
+                      {!cancelled && drug.is_narrow_therapeutic_index && (
+                        <span className="rounded-full bg-crimson-fill px-2 py-0.5 text-[0.7rem] font-semibold text-crimson">
+                          High-Risk NTI
+                        </span>
+                      )}
+                      {!isWeekly && !isTapering && asNeeded && (
                         <span
                           data-testid={`as-needed-badge-${drug.id}`}
                           className="inline-flex items-center gap-1 rounded-full bg-amber-fill px-2 py-0.5 text-[0.7rem] font-semibold text-amber"
@@ -675,27 +765,29 @@ export function AuditRoom({
                       )}
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleConfirmDrug(drug.id);
-                      }}
-                      data-testid={`confirm-drug-${drug.id}`}
-                      aria-pressed={drug.verified_by_human}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[0.78rem] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
-                        drug.verified_by_human
-                          ? "border-teal bg-teal text-canvas hover:bg-teal-dark"
-                          : unconfirmedReview
-                            ? "border-amber bg-amber text-canvas hover:bg-amber/90"
-                            : "border-border-strong bg-surface text-ink hover:border-teal hover:text-teal-dark"
-                      }`}
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>
-                        {drug.verified_by_human ? "Confirmed" : "Confirm"}
-                      </span>
-                    </button>
+                    {!cancelled && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleConfirmDrug(drug.id);
+                        }}
+                        data-testid={`confirm-drug-${drug.id}`}
+                        aria-pressed={drug.verified_by_human}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[0.78rem] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
+                          drug.verified_by_human
+                            ? "border-teal bg-teal text-canvas hover:bg-teal-dark"
+                            : unconfirmedReview
+                              ? "border-amber bg-amber text-canvas hover:bg-amber/90"
+                              : "border-border-strong bg-surface text-ink hover:border-teal hover:text-teal-dark"
+                        }`}
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>
+                          {drug.verified_by_human ? "Confirmed" : "Confirm"}
+                        </span>
+                      </button>
+                    )}
                   </div>
 
                   {/* Review reasons & timestamp */}
@@ -733,7 +825,9 @@ export function AuditRoom({
                             verified_by_human: false,
                           }));
                         }}
-                        className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-[0.88rem] font-medium text-ink focus:border-teal focus:outline-none focus:ring-1 focus:ring-teal"
+                        className={`mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-[0.88rem] font-medium focus:border-teal focus:outline-none focus:ring-1 focus:ring-teal ${
+                          cancelled ? "text-ink-subtle line-through" : "text-ink"
+                        }`}
                       />
                     </label>
 

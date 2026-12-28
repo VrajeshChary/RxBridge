@@ -5,7 +5,8 @@
     Follows the 4-step gcloud validation workflow: validates leaf-level syntax
     with `gcloud help run deploy`, verifies flags and prints the exact command,
     warns before executing, and runs `gcloud run deploy` with explicit project,
-    region, port, --no-invoker-iam-check, and --quiet. Never hardcodes secrets.
+    region, port, --allow-unauthenticated, --session-affinity, --cpu-boost,
+    --memory=1Gi, --timeout=300, and --quiet. Never hardcodes secrets.
 .PARAMETER ProjectId
     Target Google Cloud project ID.
 .PARAMETER Region
@@ -13,13 +14,22 @@
 .PARAMETER ServiceName
     Cloud Run service name (49 characters or fewer). Defaults to rxbridge-ai.
 .PARAMETER GeminiSecretName
-    Optional Secret Manager secret name holding GOOGLE_API_KEY. Wired via
-    --set-secrets=GOOGLE_API_KEY=<name>:latest.
+    Secret Manager secret name holding GEMINI_API_KEY. Defaults to
+    gemini-api-key (matching the live Cloud Run service). Pass "" to deploy
+    in offline Judge Demo Mode without a secret binding.
 .PARAMETER GcsBucket
     Optional GCS bucket name. When set, enables Cloud Firestore and GCS mode
-    by setting GOOGLE_CLOUD_PROJECT and GCS_BUCKET.
+    by setting STORAGE_BACKEND=gcp, GOOGLE_CLOUD_PROJECT, GCS_BUCKET_NAME, and
+    FIRESTORE_DATABASE.
+.PARAMETER FirestoreDatabase
+    Firestore Native database name when GcsBucket is set. Defaults to (default).
+.PARAMETER AllowedOrigins
+    Comma-separated CORS origins (no trailing slashes). Optional; when omitted,
+    the backend defaults allow the production Cloud Run origins.
 .PARAMETER ServiceAccount
     Optional runtime service account email with least-privilege IAM roles.
+.PARAMETER RateLimitPerMinute
+    Per-IP sliding window limit for live Gemini endpoints. Defaults to 20.
 .PARAMETER WhatIfDeploy
     Print and validate the command without running the deployment.
 #>
@@ -31,9 +41,12 @@ param(
 
     [string]$Region = "asia-south1",
     [string]$ServiceName = "rxbridge-ai",
-    [string]$GeminiSecretName = "",
+    [string]$GeminiSecretName = "gemini-api-key",
     [string]$GcsBucket = "",
+    [string]$FirestoreDatabase = "(default)",
+    [string]$AllowedOrigins = "",
     [string]$ServiceAccount = "",
+    [int]$RateLimitPerMinute = 20,
     [switch]$WhatIfDeploy
 )
 
@@ -51,7 +64,23 @@ if ($LASTEXITCODE -ne 0) {
     throw "gcloud help run deploy failed: $HelpOutput"
 }
 
-$RequiredFlags = @("--source", "--region", "--project", "--port", "--no-invoker-iam-check", "--quiet")
+$RequiredFlags = @(
+    "--source",
+    "--region",
+    "--project",
+    "--port",
+    "--allow-unauthenticated",
+    "--session-affinity",
+    "--cpu-boost",
+    "--memory",
+    "--timeout",
+    "--min-instances",
+    "--max-instances",
+    "--startup-probe",
+    "--liveness-probe",
+    "--set-secrets",
+    "--quiet"
+)
 foreach ($Flag in $RequiredFlags) {
     if (-not ($HelpOutput | Select-String -SimpleMatch -Quiet $Flag)) {
         throw "Expected flag '$Flag' was not found in 'gcloud help run deploy' output."
@@ -65,7 +94,15 @@ $DeployArgs = @(
     "--region", $Region,
     "--project", $ProjectId,
     "--port", "8080",
-    "--no-invoker-iam-check",
+    "--allow-unauthenticated",
+    "--session-affinity",
+    "--cpu-boost",
+    "--memory=1Gi",
+    "--timeout=300",
+    "--min-instances=0",
+    "--max-instances=5",
+    "--startup-probe=httpGet.path=/health,httpGet.port=8080,initialDelaySeconds=0,periodSeconds=5,timeoutSeconds=3,failureThreshold=12",
+    "--liveness-probe=httpGet.path=/health,httpGet.port=8080,periodSeconds=30,timeoutSeconds=3,failureThreshold=3",
     "--quiet"
 )
 
@@ -73,17 +110,23 @@ $EnvVars = @(
     "GEMINI_MODEL=gemini-helium",
     "GEMINI_LIVE_MODEL=gemini-live-1",
     "EPHEMERAL_TTL_SECONDS=1800",
+    "RATE_LIMIT_PER_MINUTE=$RateLimitPerMinute",
     "STATIC_DIR=/app/frontend/dist",
     "DATA_DIR=/app/tmp_data"
 )
 if (-not [string]::IsNullOrWhiteSpace($GcsBucket)) {
+    $EnvVars += "STORAGE_BACKEND=gcp"
     $EnvVars += "GOOGLE_CLOUD_PROJECT=$ProjectId"
-    $EnvVars += "GCS_BUCKET=$GcsBucket"
+    $EnvVars += "GCS_BUCKET_NAME=$GcsBucket"
+    $EnvVars += "FIRESTORE_DATABASE=$FirestoreDatabase"
 }
-$DeployArgs += "--set-env-vars=$($EnvVars -join ',')"
+if (-not [string]::IsNullOrWhiteSpace($AllowedOrigins)) {
+    $EnvVars += "ALLOWED_ORIGINS=$AllowedOrigins"
+}
+$DeployArgs += "--set-env-vars=^@^$($EnvVars -join '@')"
 
 if (-not [string]::IsNullOrWhiteSpace($GeminiSecretName)) {
-    $DeployArgs += "--set-secrets=GOOGLE_API_KEY=${GeminiSecretName}:latest"
+    $DeployArgs += "--set-secrets=GEMINI_API_KEY=${GeminiSecretName}:latest"
 }
 
 if (-not [string]::IsNullOrWhiteSpace($ServiceAccount)) {
@@ -94,7 +137,7 @@ Write-Host ""
 Write-Host "Step 3: Deployment command preview (note: gcloud run deploy does not support --dry-run):"
 Write-Host "  gcloud $($DeployArgs -join ' ')"
 Write-Host ""
-Write-Host "WARNING: This command deploys a publicly accessible Cloud Run service (--no-invoker-iam-check)"
+Write-Host "WARNING: This command deploys a publicly accessible Cloud Run service (--allow-unauthenticated)"
 Write-Host "         in project '$ProjectId' and region '$Region', and may incur Google Cloud charges."
 Write-Host "         Ensure .gcloudignore excludes .env, backend/.venv, frontend/node_modules, and tmp_data."
 

@@ -87,10 +87,10 @@ mkdir -p "${DATA_DIR}"
 export PORT
 export STATIC_DIR="${DIST_DIR}"
 
-if [[ -z "${GOOGLE_API_KEY:-}" ]]; then
-  echo "Mode: Offline Judge Demo Mode (GOOGLE_API_KEY is unset)"
+if [[ -z "${GOOGLE_API_KEY:-}" && -z "${GEMINI_API_KEY:-}" ]]; then
+  echo "Mode: Offline Judge Demo Mode (GEMINI_API_KEY and GOOGLE_API_KEY are unset)"
 else
-  echo "Mode: Live Gemini Mode (GOOGLE_API_KEY is set)"
+  echo "Mode: Live Gemini Mode (API key configured)"
 fi
 
 if [[ -z "${GOOGLE_CLOUD_PROJECT:-}" ]]; then

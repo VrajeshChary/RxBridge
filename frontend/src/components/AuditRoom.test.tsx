@@ -130,17 +130,78 @@ describe("AuditRoom", () => {
     const proceedBtn = screen.getByTestId("confirm-and-check-safety");
     expect(proceedBtn).toBeDisabled();
     expect(screen.getByTestId("hitl-gate-counter")).toHaveTextContent(
-      "1 flagged item unconfirmed",
+      "Confirm 1 Unclear Entry",
     );
 
     // Confirming low-confidence drug unlocks the gate
     fireEvent.click(screen.getByTestId("confirm-drug-drug_b2"));
     expect(proceedBtn).toBeEnabled();
     expect(screen.getByTestId("hitl-gate-counter")).toHaveTextContent(
-      "Safety gate unlocked",
+      "All Entries Verified",
     );
 
     fireEvent.click(proceedBtn);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("excludes cancelled_on_rx items from HITL gate and renders exotic unit/laterality/retry controls", () => {
+    const base = makeSession();
+    const onConfirm = vi.fn();
+    base.quality_check.rotation_applied_degrees = 90;
+    base.extracted_drugs = [
+      {
+        ...base.extracted_drugs[0]!,
+        id: "drug_cancel",
+        brand_name: "OldTab 10",
+        confidence: 0.35,
+        entry_status: "cancelled_on_rx",
+        verified_by_human: false,
+      },
+      {
+        ...base.extracted_drugs[0]!,
+        id: "drug_eye",
+        brand_name: "Moxicip Drops",
+        confidence: 0.96,
+        dose_unit: "drops",
+        is_narrow_therapeutic_index: true,
+        schedule: {
+          ...base.extracted_drugs[0]!.schedule,
+          eye_ear_laterality: "OD",
+          timing_bucket: "WEEKLY",
+        },
+        frequency_normalized: "WEEKLY",
+      },
+    ];
+
+    render(
+      <AuditRoom
+        session={base}
+        isConfirming={false}
+        isUploadingStrips={false}
+        hitlError={null}
+        actionError="Upstream AI unavailable."
+        actionErrorRetryable
+        onConfirmSession={onConfirm}
+        onUploadStrips={vi.fn()}
+        onClearErrors={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("rotation-applied-badge")).toHaveTextContent(
+      "Rotated 90° upright",
+    );
+    expect(screen.getByTestId("cancelled-badge-drug_cancel")).toHaveTextContent(
+      "Cancelled on Rx (Excluded)",
+    );
+    expect(screen.getByTestId("hitl-gate-counter")).toHaveTextContent(
+      "All Entries Verified",
+    );
+    expect(screen.getByTestId("drug-card-drug_eye")).toHaveTextContent("drops");
+    expect(screen.getByTestId("drug-card-drug_eye")).toHaveTextContent("OD");
+    expect(screen.getByTestId("drug-card-drug_eye")).toHaveTextContent("Weekly");
+    expect(screen.getByTestId("drug-card-drug_eye")).toHaveTextContent("High-Risk NTI");
+
+    fireEvent.click(screen.getByTestId("audit-retry-btn"));
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 });

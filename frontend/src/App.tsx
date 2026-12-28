@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Header } from "./components/Header";
 import { UploadPanel } from "./components/UploadPanel";
 import { AuditRoom } from "./components/AuditRoom";
@@ -7,6 +7,7 @@ import { VoiceGuide } from "./components/VoiceGuide";
 import {
   HitlGateApiError,
   QualityRejectApiError,
+  UpstreamAiApiError,
   confirmPrescription,
   exportFhirBundle,
   extractPrescription,
@@ -18,7 +19,6 @@ import {
   wipeSessionKeepalive,
 } from "./lib/api";
 import {
-  SAFETY_BANNER,
   type AppMode,
   type DemoScenarioSummary,
   type ExtractedDrug,
@@ -45,11 +45,14 @@ export function App() {
   const [isUploadingStrips, setIsUploadingStrips] = useState(false);
   const [isExportingFhir, setIsExportingFhir] = useState(false);
   const [isWiping, setIsWiping] = useState(false);
+  const wipingRef = useRef(false);
 
   const [qualityError, setQualityError] = useState<QualityRejectError | null>(null);
   const [generalError, setGeneralError] = useState<string | null>(null);
+  const [generalErrorRetryable, setGeneralErrorRetryable] = useState(false);
   const [hitlError, setHitlError] = useState<HitlGateError | null>(null);
   const [auditError, setAuditError] = useState<string | null>(null);
+  const [auditErrorRetryable, setAuditErrorRetryable] = useState(false);
   const [fhirError, setFhirError] = useState<string | null>(null);
   const [wipeNotice, setWipeNotice] = useState<string | null>(null);
 
@@ -101,8 +104,10 @@ export function App() {
   const clearErrors = useCallback(() => {
     setQualityError(null);
     setGeneralError(null);
+    setGeneralErrorRetryable(false);
     setHitlError(null);
     setAuditError(null);
+    setAuditErrorRetryable(false);
     setFhirError(null);
     setWipeNotice(null);
   }, []);
@@ -140,10 +145,14 @@ export function App() {
     } catch (err) {
       if (err instanceof QualityRejectApiError) {
         setQualityError(err.payload);
+      } else if (err instanceof UpstreamAiApiError) {
+        setGeneralError(err.payload.detail);
+        setGeneralErrorRetryable(err.payload.retryable);
       } else {
         setGeneralError(
           err instanceof Error ? err.message : "Extraction failed.",
         );
+        setGeneralErrorRetryable(false);
       }
     } finally {
       setIsExtracting(false);
@@ -181,10 +190,14 @@ export function App() {
     } catch (err) {
       if (err instanceof HitlGateApiError) {
         setHitlError(err.payload);
+      } else if (err instanceof UpstreamAiApiError) {
+        setAuditError(err.payload.detail);
+        setAuditErrorRetryable(err.payload.retryable);
       } else {
         setAuditError(
           err instanceof Error ? err.message : "Verification failed.",
         );
+        setAuditErrorRetryable(false);
       }
     } finally {
       setIsConfirming(false);
@@ -208,8 +221,9 @@ export function App() {
   }
 
   async function handleWipeData() {
-    if (!session) return;
+    if (!session || wipingRef.current) return;
     const targetId = session.session_id;
+    wipingRef.current = true;
     setIsWiping(true);
     try {
       await wipeSession(targetId);
@@ -217,13 +231,14 @@ export function App() {
       setActiveStep("upload");
       clearErrors();
       setWipeNotice(
-        `Deleted session ${targetId.slice(0, 8)}, uploaded photos, and extracted records.`,
+        `Deleted session ${targetId.slice(-8)}, uploaded photos, and extracted records.`,
       );
     } catch (err) {
       setAuditError(
         err instanceof Error ? err.message : "Unable to wipe session data.",
       );
     } finally {
+      wipingRef.current = false;
       setIsWiping(false);
     }
   }
@@ -269,6 +284,7 @@ export function App() {
             isLoadingScenario={isLoadingScenario}
             qualityError={qualityError}
             generalError={generalError}
+            generalErrorRetryable={generalErrorRetryable}
             wipeNotice={wipeNotice}
             onExtract={(rx, strips) => void handleExtract(rx, strips)}
             onLaunchDemo={(id) => void handleLaunchDemo(id)}
@@ -283,11 +299,13 @@ export function App() {
             isUploadingStrips={isUploadingStrips}
             hitlError={hitlError}
             actionError={auditError}
+            actionErrorRetryable={auditErrorRetryable}
             onConfirmSession={(drugs) => void handleConfirmSession(drugs)}
             onUploadStrips={(files) => void handleUploadStrips(files)}
             onClearErrors={() => {
               setHitlError(null);
               setAuditError(null);
+              setAuditErrorRetryable(false);
             }}
           />
         )}
@@ -307,10 +325,9 @@ export function App() {
         )}
       </main>
 
-      <footer className="no-print border-t border-border bg-surface py-4">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 text-[0.76rem] text-ink-subtle sm:px-6 lg:px-8">
-          <span>RxBridge AI · Non-diagnostic clinical safety assistant</span>
-          <span className="font-semibold text-ink-muted">{SAFETY_BANNER}</span>
+      <footer className="no-print border-t border-border bg-surface py-3">
+        <div className="mx-auto max-w-7xl px-4 text-[0.76rem] text-ink-subtle sm:px-6 lg:px-8">
+          RxBridge AI · Clinical medication verification
         </div>
       </footer>
     </div>

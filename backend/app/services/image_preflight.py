@@ -49,6 +49,42 @@ class QualityRejectException(Exception):
         self.retake_prompt = quality_check.retake_prompt or RETAKE_PROMPT_BLUR
 
 
+class UnsupportedMediaException(Exception):
+    """Raised with HTTP 415 for spoofed executable/markup uploads."""
+
+    def __init__(self, detail: str, code: str = "UNSUPPORTED_MEDIA_TYPE") -> None:
+        super().__init__(detail)
+        self.detail = detail
+        self.code = code
+
+
+class PayloadTooLargeException(Exception):
+    """Raised with HTTP 413 when single-file or cumulative upload exceeds limits."""
+
+    def __init__(self, detail: str, code: str = "PAYLOAD_TOO_LARGE") -> None:
+        super().__init__(detail)
+        self.detail = detail
+        self.code = code
+
+
+_DISALLOWED_EXTENSIONS = {".exe", ".html", ".htm", ".svg", ".js", ".bat", ".ps1", ".sh"}
+_SPOOFED_PREFIXES = (b"MZ", b"\x7fELF", b"#!/")
+_MARKUP_PREFIX_RE = re.compile(rb"^\s*(?:<!doctype\s+html|<html\b|<svg\b)", re.IGNORECASE)
+
+
+def _check_spoofed_media(filename: str, data: bytes) -> None:
+    ext = ("." + filename.rsplit(".", 1)[-1].lower()) if filename and "." in filename else ""
+    if ext in _DISALLOWED_EXTENSIONS:
+        raise UnsupportedMediaException(
+            "Unsupported file extension. Upload a JPEG, PNG, WEBP image or PDF document."
+        )
+    head = data[:256]
+    if any(head.startswith(p) for p in _SPOOFED_PREFIXES) or _MARKUP_PREFIX_RE.search(head):
+        raise UnsupportedMediaException(
+            "Unsupported or executable file content detected. Upload a JPEG, PNG, WEBP image or PDF document."
+        )
+
+
 @dataclass(frozen=True)
 class ValidatedUpload:
     filename: str
@@ -96,8 +132,8 @@ def _compute_laplacian_variance(gray_img: Image.Image) -> float:
     return round(float(stat.stddev[0] ** 2), 2)
 
 
-def validate_image_bytes(data: bytes, max_bytes: int) -> tuple[QualityCheck, str]:
-    """Validate magic bytes, size, dimensions, blur, and contrast on an uploaded image."""
+def _validate_image_bytes_with_exif(data: bytes, max_bytes: int) -> tuple[QualityCheck, str, bytes]:
+    """Validate magic bytes, size, dimensions, blur, contrast, and return EXIF-transposed bytes."""
     if not data:
         qc = QualityCheck(
             passed=False,
@@ -112,16 +148,9 @@ def validate_image_bytes(data: bytes, max_bytes: int) -> tuple[QualityCheck, str
         raise QualityRejectException("The uploaded file is empty.", qc)
 
     if len(data) > max_bytes:
-        qc = QualityCheck(
-            passed=False,
-            is_blurry=False,
-            is_rotated=False,
-            is_non_medical=False,
-            resolution_ok=False,
-            issues=[f"File exceeds the {max_bytes // (1024 * 1024)} MB upload limit."],
-            retake_prompt=RETAKE_PROMPT_FORMAT,
+        raise PayloadTooLargeException(
+            f"Uploaded file exceeds the {max_bytes // (1024 * 1024)} MB per-file limit."
         )
-        raise QualityRejectException("The uploaded file exceeds the size limit.", qc)
 
     mime = detect_mime_from_magic(data)
     if mime not in ALLOWED_IMAGE_TYPES:
@@ -142,9 +171,28 @@ def validate_image_bytes(data: bytes, max_bytes: int) -> tuple[QualityCheck, str
     try:
         with Image.open(io.BytesIO(data)) as raw_img:
             raw_img.load()
+            raw_exif = raw_img.getexif()
+            exif_orientation = raw_exif.get(274, 1)
+            has_png_meta = mime == "image/png" and (
+                len(raw_exif) > 0
+                or any(k.lower() in ("exif", "xmp", "xml:com.adobe.xmp", "raw profile type exif") for k in raw_img.info)
+            )
             img = ImageOps.exif_transpose(raw_img)
             width, height = img.size
             gray = img.convert("L")
+            # Always re-encode JPEG/WEBP (and any PNG with metadata/rotation) without exif=
+            # so GPS/camera metadata is stripped; keep clean upright PNG bytes intact.
+            if mime == "image/png" and exif_orientation in (None, 1) and not has_png_meta:
+                normalized_bytes = data
+            else:
+                buf = io.BytesIO()
+                if mime == "image/jpeg":
+                    img.convert("RGB").save(buf, format="JPEG", quality=92)
+                elif mime == "image/webp":
+                    img.save(buf, format="WEBP", quality=90)
+                else:
+                    img.save(buf, format="PNG")
+                normalized_bytes = buf.getvalue()
     except Exception:
         qc = QualityCheck(
             passed=False,
@@ -214,19 +262,29 @@ def validate_image_bytes(data: bytes, max_bytes: int) -> tuple[QualityCheck, str
         raise QualityRejectException(
             "The uploaded image is too blurry or lacks readable medical content.", qc
         )
+    return qc, mime, normalized_bytes
+
+
+def validate_image_bytes(data: bytes, max_bytes: int) -> tuple[QualityCheck, str]:
+    """Validate magic bytes, size, dimensions, blur, and contrast on an uploaded image."""
+    qc, mime, _ = _validate_image_bytes_with_exif(data, max_bytes)
     return qc, mime
 
 
 def validate_pdf_bytes(data: bytes, max_bytes: int) -> tuple[QualityCheck, int, str]:
     """Validate PDF magic bytes, readability, and extract text across pages."""
-    if not data or len(data) > max_bytes:
+    if not data:
         qc = QualityCheck(
             passed=False,
             resolution_ok=False,
-            issues=["PDF file is empty or exceeds size limit."],
+            issues=["PDF file is empty."],
             retake_prompt=RETAKE_PROMPT_FORMAT,
         )
-        raise QualityRejectException("The uploaded PDF is invalid or too large.", qc)
+        raise QualityRejectException("The uploaded PDF is empty.", qc)
+    if len(data) > max_bytes:
+        raise PayloadTooLargeException(
+            f"Uploaded PDF exceeds the {max_bytes // (1024 * 1024)} MB per-file limit."
+        )
 
     try:
         reader = PdfReader(io.BytesIO(data))
@@ -261,7 +319,12 @@ def validate_pdf_bytes(data: bytes, max_bytes: int) -> tuple[QualityCheck, int, 
 def validate_upload(
     filename: str, data: bytes, max_bytes: int
 ) -> tuple[ValidatedUpload, QualityCheck]:
-    """Validate a single uploaded image or PDF file (INV-04)."""
+    """Validate a single uploaded image or PDF file (INV-04, 415 spoofed media, 413 oversize)."""
+    _check_spoofed_media(filename or "", data)
+    if len(data) > max_bytes:
+        raise PayloadTooLargeException(
+            f"Uploaded file exceeds the {max_bytes // (1024 * 1024)} MB per-file limit."
+        )
     mime = detect_mime_from_magic(data)
     sha = hashlib.sha256(data).hexdigest()
 
@@ -279,13 +342,13 @@ def validate_upload(
             qc,
         )
 
-    qc, detected_mime = validate_image_bytes(data, max_bytes)
+    qc, detected_mime, normalized_bytes = _validate_image_bytes_with_exif(data, max_bytes)
     return (
         ValidatedUpload(
             filename=filename or "prescription.png",
             content_type=detected_mime,
-            data=data,
-            sha256=sha,
+            data=normalized_bytes,
+            sha256=hashlib.sha256(normalized_bytes).hexdigest(),
             pages_count=1,
             pdf_text=None,
         ),

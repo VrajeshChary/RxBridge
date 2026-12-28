@@ -9,7 +9,18 @@ export type AppMode = "live" | "demo";
 export type StorageBackend = "firestore" | "sqlite";
 export type SessionStatus = "EXTRACTED" | "VERIFIED" | "WIPED";
 export type ScenarioId = "scenario-a" | "scenario-b" | "scenario-c";
-export type LanguageCode = "en" | "te" | "hi" | "ta";
+export type LanguageCode = "en" | "te" | "hi" | "ta" | "kn" | "ml";
+
+export type DocumentType =
+  | "prescription"
+  | "blister_strip"
+  | "discharge_summary"
+  | "lab_report"
+  | "receipt"
+  | "non_medical"
+  | "unreadable";
+
+export type DrugEntryStatus = "active" | "cancelled_on_rx";
 
 /** Normalized bounding box [ymin, xmin, ymax, xmax] in integer range 0..1000. */
 export type Box2D = readonly [number, number, number, number];
@@ -24,9 +35,15 @@ export type FrequencyNormalized =
   | "PRN"
   | "STAT"
   | "WEEKLY"
+  | "TAPERING"
   | "UNKNOWN";
 
-export type TimingBucket = "SCHEDULED" | "AS_NEEDED" | "CONFIRM_TIMING";
+export type TimingBucket =
+  | "SCHEDULED"
+  | "AS_NEEDED"
+  | "CONFIRM_TIMING"
+  | "WEEKLY"
+  | "TAPERING";
 
 export type FoodRelation =
   | "before_food"
@@ -41,6 +58,11 @@ export type RiskType =
   | "DUPLICATE_MOLECULE"
   | "OVERDOSE_THRESHOLD"
   | "DRUG_INTERACTION"
+  | "CLASS_DUPLICATION"
+  | "FOOD_TIMING_CONFLICT"
+  | "HIGH_RISK_NTI"
+  | "HERBAL_OTC_INTERACTION"
+  | "WEEKLY_SCHEDULE_ALERT"
   | "STRENGTH_MISMATCH"
   | "BRAND_MISMATCH"
   | "MISSING_DOSAGE"
@@ -49,7 +71,9 @@ export type RiskType =
 
 export type StripMatchStatus =
   | "MATCHED"
+  | "BRAND_SUBSTITUTION"
   | "STRENGTH_MISMATCH"
+  | "DUPLICATE_STRIP"
   | "UNPRESCRIBED_STRIP"
   | "MISSING_STRIP"
   | "EXPIRED_STRIP"
@@ -105,6 +129,9 @@ export interface ScheduleCounts {
   timing_bucket: TimingBucket;
   food_relation: FoodRelation;
   notes?: string | null;
+  taper_steps?: string[];
+  weekly_day_note?: string | null;
+  eye_ear_laterality?: string | null;
 }
 
 export interface ExtractedDrug {
@@ -113,6 +140,10 @@ export interface ExtractedDrug {
   generic_hint?: string | null;
   dosage_strength?: string | null;
   dosage_form?: string | null;
+  dose_unit?: string | null;
+  therapeutic_class?: string | null;
+  is_narrow_therapeutic_index?: boolean;
+  entry_status?: DrugEntryStatus;
   frequency_raw?: string | null;
   frequency_normalized?: FrequencyNormalized | null;
   duration_days?: number | null;
@@ -152,6 +183,8 @@ export interface QualityCheck {
   resolution_ok: boolean;
   issues: string[];
   retake_prompt?: string | null;
+  document_type?: DocumentType | null;
+  rotation_applied_degrees?: number;
 }
 
 export interface DedupMergedPair {
@@ -241,10 +274,14 @@ export interface ScheduleSlotItem {
   brand_name: string;
   dosage_strength?: string | null;
   dose_count: number;
+  dose_unit?: string | null;
+  dosage_form?: string | null;
   food_relation: FoodRelation;
   has_risk_flag: boolean;
   risk_severity?: RiskSeverity | null;
   notes?: string | null;
+  taper_steps?: string[];
+  weekly_day_note?: string | null;
 }
 
 export interface ScheduleTimeline {
@@ -252,6 +289,17 @@ export interface ScheduleTimeline {
   afternoon: ScheduleSlotItem[];
   night: ScheduleSlotItem[];
   as_needed_or_confirm: ScheduleSlotItem[];
+  weekly?: ScheduleSlotItem[];
+  tapering?: ScheduleSlotItem[];
+  cancelled?: ScheduleSlotItem[];
+}
+
+export interface PipelineStageTiming {
+  stage: string;
+  label: string;
+  duration_ms: number;
+  status: string;
+  detail?: string | null;
 }
 
 export interface SessionState {
@@ -273,6 +321,7 @@ export interface SessionState {
   verification?: VerificationReport | null;
   strip_matches: StripMatch[];
   schedule_timeline: ScheduleTimeline;
+  pipeline_telemetry?: PipelineStageTiming[];
 }
 
 export interface ConfirmRequest {
@@ -284,6 +333,13 @@ export interface ConfirmRequest {
 export interface ErrorResponse {
   detail: string;
   code?: string | null;
+  retryable?: boolean;
+}
+
+export interface UpstreamAiError {
+  detail: string;
+  code: "UPSTREAM_AI_UNAVAILABLE";
+  retryable: boolean;
 }
 
 export interface HitlGateError {

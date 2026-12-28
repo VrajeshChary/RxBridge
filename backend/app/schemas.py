@@ -13,11 +13,21 @@ AppMode = Literal["live", "demo"]
 StorageBackend = Literal["firestore", "sqlite"]
 SessionStatus = Literal["EXTRACTED", "VERIFIED", "WIPED"]
 ScenarioId = Literal["scenario-a", "scenario-b", "scenario-c"]
-LanguageCode = Literal["en", "te", "hi", "ta"]
-FrequencyNormalized = Literal[
-    "OD", "BD", "TDS", "QID", "HS", "SOS", "PRN", "STAT", "WEEKLY", "UNKNOWN"
+LanguageCode = Literal["en", "te", "hi", "ta", "kn", "ml"]
+DocumentType = Literal[
+    "prescription",
+    "blister_strip",
+    "discharge_summary",
+    "lab_report",
+    "receipt",
+    "non_medical",
+    "unreadable",
 ]
-TimingBucket = Literal["SCHEDULED", "AS_NEEDED", "CONFIRM_TIMING"]
+DrugEntryStatus = Literal["active", "cancelled_on_rx"]
+FrequencyNormalized = Literal[
+    "OD", "BD", "TDS", "QID", "HS", "SOS", "PRN", "STAT", "WEEKLY", "TAPERING", "UNKNOWN"
+]
+TimingBucket = Literal["SCHEDULED", "AS_NEEDED", "CONFIRM_TIMING", "WEEKLY", "TAPERING"]
 FoodRelation = Literal["before_food", "after_food", "with_food", "any", "unknown"]
 RiskSeverity = Literal["LOW", "MODERATE", "HIGH", "CRITICAL"]
 RiskType = Literal[
@@ -29,6 +39,11 @@ RiskType = Literal[
     "MISSING_DOSAGE",
     "AMBIGUOUS_TIMING",
     "ALLERGY_CAUTION",
+    "CLASS_DUPLICATION",
+    "FOOD_TIMING_CONFLICT",
+    "HIGH_RISK_NTI",
+    "HERBAL_OTC_INTERACTION",
+    "WEEKLY_SCHEDULE_ALERT",
 ]
 StripMatchStatus = Literal[
     "MATCHED",
@@ -37,6 +52,8 @@ StripMatchStatus = Literal[
     "MISSING_STRIP",
     "EXPIRED_STRIP",
     "UNMATCHED_RX",
+    "BRAND_SUBSTITUTION",
+    "DUPLICATE_STRIP",
 ]
 CitationSource = Literal[
     "OpenFDA", "NLEM", "Google Search", "CDSCO", "Deterministic FDC Engine"
@@ -68,6 +85,8 @@ class HealthResponse(BaseModel):
     mode: AppMode
     storage: StorageBackend
     version: str = "1.0.0"
+    gemini_mode: AppMode | None = None
+    storage_backend: Literal["gcp", "local"] | None = None
 
 
 class DemoScenarioSummary(BaseModel):
@@ -100,6 +119,9 @@ class ScheduleCounts(BaseModel):
     timing_bucket: TimingBucket = "CONFIRM_TIMING"
     food_relation: FoodRelation = "unknown"
     notes: str | None = None
+    taper_steps: list[str] = Field(default_factory=list)
+    weekly_day_note: str | None = None
+    eye_ear_laterality: str | None = None
 
 
 class ExtractedDrug(BaseModel):
@@ -108,6 +130,10 @@ class ExtractedDrug(BaseModel):
     generic_hint: str | None = None
     dosage_strength: str | None = None
     dosage_form: str | None = None
+    dose_unit: str | None = None
+    therapeutic_class: str | None = None
+    is_narrow_therapeutic_index: bool = False
+    entry_status: DrugEntryStatus = "active"
     frequency_raw: str | None = None
     frequency_normalized: FrequencyNormalized | None = None
     duration_days: int | None = Field(default=None, ge=1)
@@ -161,6 +187,8 @@ class QualityCheck(BaseModel):
     resolution_ok: bool = True
     issues: list[str] = Field(default_factory=list)
     retake_prompt: str | None = None
+    document_type: DocumentType | None = None
+    rotation_applied_degrees: int = 0
 
 
 class DedupMergedPair(BaseModel):
@@ -249,11 +277,15 @@ class ScheduleSlotItem(BaseModel):
     drug_id: str
     brand_name: str
     dosage_strength: str | None = None
+    dose_unit: str | None = None
+    dosage_form: str | None = None
     dose_count: float = Field(ge=0)
     food_relation: FoodRelation
     has_risk_flag: bool
     risk_severity: RiskSeverity | None = None
     notes: str | None = None
+    taper_steps: list[str] = Field(default_factory=list)
+    weekly_day_note: str | None = None
 
 
 class ScheduleTimeline(BaseModel):
@@ -261,6 +293,25 @@ class ScheduleTimeline(BaseModel):
     afternoon: list[ScheduleSlotItem] = Field(default_factory=list)
     night: list[ScheduleSlotItem] = Field(default_factory=list)
     as_needed_or_confirm: list[ScheduleSlotItem] = Field(default_factory=list)
+    weekly: list[ScheduleSlotItem] = Field(default_factory=list)
+    tapering: list[ScheduleSlotItem] = Field(default_factory=list)
+    cancelled: list[ScheduleSlotItem] = Field(default_factory=list)
+
+
+class PipelineStageTiming(BaseModel):
+    stage: str
+    label: str
+    duration_ms: float = Field(ge=0)
+    status: Literal["ok", "skipped", "fallback", "error"] = "ok"
+    detail: str | None = None
+
+
+class PipelineTimingsMs(BaseModel):
+    vision_ms: float = Field(default=0.0, ge=0)
+    adk_verify_ms: float = Field(default=0.0, ge=0)
+    grounding_ms: float = Field(default=0.0, ge=0)
+    total_ms: float = Field(default=0.0, ge=0)
+    mode: AppMode = "demo"
 
 
 class SessionState(BaseModel):
@@ -284,6 +335,8 @@ class SessionState(BaseModel):
     verification: VerificationReport | None = None
     strip_matches: list[StripMatch] = Field(default_factory=list)
     schedule_timeline: ScheduleTimeline = Field(default_factory=ScheduleTimeline)
+    pipeline_telemetry: list[PipelineStageTiming] = Field(default_factory=list)
+    pipeline_timings_ms: PipelineTimingsMs | None = None
 
 
 class ConfirmRequest(BaseModel):
@@ -295,6 +348,7 @@ class ConfirmRequest(BaseModel):
 class ErrorResponse(BaseModel):
     detail: str
     code: str | None = None
+    retryable: bool = False
 
 
 class HitlGateError(BaseModel):

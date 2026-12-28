@@ -146,6 +146,7 @@ describe("CarePlan", () => {
     );
 
     expect(screen.getByTestId("safety-banner")).toHaveTextContent(SAFETY_BANNER);
+    expect(screen.getAllByTestId("safety-banner")).toHaveLength(1);
     expect(screen.getByTestId("risk-flag-risk-1")).toHaveTextContent(
       "Duplicate Paracetamol detected across three brands",
     );
@@ -156,8 +157,56 @@ describe("CarePlan", () => {
       "STRENGTH MISMATCH",
     );
     expect(
+      screen.getByTestId("timeline-slot-evening-night"),
+    ).toBeInTheDocument();
+    expect(
       screen.getByTestId("timeline-slot-as-needed-confirm-timing"),
     ).toHaveTextContent("Pan-D");
+  });
+
+  it("expands active-molecule dose math drawer and copies caregiver summary", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const session = makeVerifiedSession();
+    if (session.verification?.generic_mappings[1]) {
+      session.verification.generic_mappings[1].dose_multiplier_per_day = 3;
+    }
+
+    render(
+      <CarePlan
+        session={session}
+        isExportingFhir={false}
+        fhirError={null}
+        onExportFhir={vi.fn(async () => null)}
+        onOpenVoiceGuide={vi.fn()}
+      />,
+    );
+
+    const toggle = screen.getByTestId("dose-math-toggle-risk-1");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const drawer = screen.getByTestId("dose-math-drawer-risk-1");
+    expect(
+      screen.getByTestId("dose-formula-paracetamol"),
+    ).toHaveTextContent("Combiflam x3 = 3,775 mg / 4,000 mg daily ceiling");
+    expect(drawer).toHaveTextContent("325 mg x 3/day = 975 mg");
+    expect(drawer).not.toHaveTextContent("Ibuprofen");
+    expect(drawer).toHaveTextContent("OpenFDA: FDA Acetaminophen Guidance");
+    expect(drawer.querySelector("a")?.getAttribute("href")).toBe("https://www.fda.gov/");
+    expect(drawer).not.toHaveTextContent(SAFETY_BANNER);
+
+    fireEvent.click(screen.getByTestId("copy-summary-btn"));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledTimes(1);
+    });
+    expect(writeText).toHaveBeenCalledWith(
+      expect.stringContaining("RxBridge AI Caregiver Summary"),
+    );
   });
 
   it("opens FHIR R4 preview modal when Export FHIR is clicked (INV-09)", async () => {
@@ -186,6 +235,88 @@ describe("CarePlan", () => {
     });
     expect(screen.getByTestId("fhir-preview-modal")).toHaveTextContent(
       "bundle-test",
+    );
+  });
+
+  it("renders Weekly, Tapering, Cancelled sections and new StripMatchStatus badges", () => {
+    const session = makeVerifiedSession();
+    session.strip_matches.push(
+      {
+        id: "sm-sub",
+        status: "BRAND_SUBSTITUTION",
+        rx_brand_name: "Augmentin 625",
+        strip_brand_name: "Clavam 625",
+        message: "Same active ingredients and strength.",
+        severity: "LOW",
+        action_required: "Verify with Doctor or Pharmacist.",
+      },
+      {
+        id: "sm-extra",
+        status: "UNPRESCRIBED_STRIP",
+        strip_brand_name: "ExtraTab 50",
+        message: "Not listed on prescription.",
+        severity: "MODERATE",
+        action_required: "Verify with Doctor or Pharmacist.",
+      },
+    );
+    session.schedule_timeline.weekly = [
+      {
+        drug_id: "d_mtx",
+        brand_name: "Methotrexate",
+        dosage_strength: "7.5 mg",
+        dose_count: 1,
+        dose_unit: "tablets",
+        food_relation: "after_food",
+        has_risk_flag: true,
+        weekly_day_note: "Sundays only",
+      },
+    ];
+    session.schedule_timeline.tapering = [
+      {
+        drug_id: "d_pred",
+        brand_name: "Prednisolone",
+        dosage_strength: "10 mg",
+        dose_count: 1,
+        food_relation: "after_food",
+        has_risk_flag: false,
+        taper_steps: ["Days 1-3: 40 mg/day", "Days 4-6: 20 mg/day"],
+      },
+    ];
+    session.schedule_timeline.cancelled = [
+      {
+        drug_id: "d_old",
+        brand_name: "OldMed 25",
+        dosage_strength: "25 mg",
+        dose_count: 0,
+        food_relation: "unknown",
+        has_risk_flag: false,
+      },
+    ];
+
+    render(
+      <CarePlan
+        session={session}
+        isExportingFhir={false}
+        fhirError={null}
+        onExportFhir={vi.fn(async () => null)}
+        onOpenVoiceGuide={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("weekly-schedule-section")).toHaveTextContent(
+      "Sundays only",
+    );
+    expect(screen.getByTestId("tapering-regimen-section")).toHaveTextContent(
+      "Days 1-3: 40 mg/day",
+    );
+    expect(screen.getByTestId("cancelled-on-rx-section")).toHaveTextContent(
+      "OldMed 25",
+    );
+    expect(screen.getByTestId("strip-match-BRAND_SUBSTITUTION")).toHaveTextContent(
+      "BRAND SUBSTITUTION (SAME MOLECULE)",
+    );
+    expect(screen.getByTestId("strip-match-UNPRESCRIBED_STRIP")).toHaveTextContent(
+      "UNLISTED EXTRA STRIP",
     );
   });
 });

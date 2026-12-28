@@ -38,19 +38,25 @@ backend/tmp_data/
 # Non-runtime workspace files
 .git/
 .gitignore
+.agents/
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
 *.log
+*.tmp
 tests/
 docs/
+infra/
 scripts/
+brag-output/
 contracts/
 docker-compose.yml
 cloudbuild.yaml
 README.md
+DECISIONS.md
 AGENTS.md
+skills-lock.json
 plan.md
 research.md
 *.pdf

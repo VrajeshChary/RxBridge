@@ -39,13 +39,19 @@ backend/tmp_data/
 *credentials*.json
 *service-account*.json
 
-# Non-build documentation, tests, and local IDE artifacts
+# Non-build documentation and local IDE artifacts
+# Note: tests/ is kept out of .gcloudignore so cloudbuild.yaml Stage 1
+# (`pytest -v tests/`) can run on `gcloud builds submit`; Dockerfile still
+# excludes tests/ via .dockerignore so container images stay slim.
+.agents/
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
 *.log
-tests/
+*.tmp
+infra/
+brag-output/
 *.pdf
 plan.md
 research.md

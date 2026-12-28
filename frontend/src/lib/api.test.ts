@@ -2,10 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   HitlGateApiError,
   QualityRejectApiError,
+  UpstreamAiApiError,
   confirmPrescription,
   exportFhirBundle,
   extractPrescription,
+  getHealth,
   parseVoiceServerEvent,
+  sendChatMessage,
 } from "./api";
 import { SAFETY_BANNER } from "../types/rx";
 
@@ -112,6 +115,24 @@ describe("api boundary validation", () => {
     );
   });
 
+  it("calls /health (never GFE-reserved /healthz) for Cloud Run compatibility", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          status: "ok",
+          mode: "live",
+          storage: "sqlite",
+          version: "1.0.0",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    const health = await getHealth();
+    expect(fetchSpy).toHaveBeenCalledWith("/health");
+    expect(health.mode).toBe("live");
+  });
+
   it("parses structured WS fallback_required event and rejects malformed JSON (INV-07)", () => {
     const valid = parseVoiceServerEvent(
       JSON.stringify({
@@ -126,5 +147,28 @@ describe("api boundary validation", () => {
 
     expect(parseVoiceServerEvent("{not-json")).toBeNull();
     expect(parseVoiceServerEvent(JSON.stringify({ type: "unknown_event" }))).toBeNull();
+  });
+
+  it("parses HTTP 503 UPSTREAM_AI_UNAVAILABLE into retryable UpstreamAiApiError", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          detail: "Upstream Gemini service timed out.",
+          code: "UPSTREAM_AI_UNAVAILABLE",
+          retryable: true,
+        }),
+        { status: 503, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    try {
+      await sendChatMessage("sess-1", { message: "Hello", language: "en" });
+      expect.unreachable("Should have thrown UpstreamAiApiError");
+    } catch (err) {
+      expect(err).toBeInstanceOf(UpstreamAiApiError);
+      if (err instanceof UpstreamAiApiError) {
+        expect(err.payload.retryable).toBe(true);
+      }
+    }
   });
 });
