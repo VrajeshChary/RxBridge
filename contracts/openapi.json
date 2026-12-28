@@ -1,0 +1,1236 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "RxBridge AI API",
+    "version": "1.0.0",
+    "summary": "Grounded prescription extraction, HITL safety verification, blister-strip cross-matching, ABDM-ready FHIR R4 export, and multilingual voice guidance.",
+    "description": "Locked API contract for RxBridge AI. Every risk flag and chat answer is strictly non-diagnostic and requires verification with a doctor or pharmacist. Supports offline Judge Demo Mode when GOOGLE_API_KEY is unset and live Gemini 4 / ADK / OpenFDA / Gemini Live API execution when credentials are configured."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8080",
+      "description": "Local single-container or FastAPI server"
+    }
+  ],
+  "tags": [
+    { "name": "Health", "description": "Liveness and active runtime mode probes." },
+    { "name": "Demo", "description": "Deterministic offline Judge Demo scenarios and sample assets." },
+    { "name": "Prescriptions", "description": "Extraction, blister-strip matching, HITL confirmation, FHIR export, and zero-retention purge." },
+    { "name": "Voice & Chat", "description": "Grounded multilingual Q&A fallback and Gemini Live WebSocket documentation." }
+  ],
+  "paths": {
+    "/healthz": {
+      "get": {
+        "tags": ["Health"],
+        "operationId": "getHealthz",
+        "summary": "Return service health and active mode.",
+        "responses": {
+          "200": {
+            "description": "Service is healthy.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HealthResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": ["Health"],
+        "operationId": "getHealth",
+        "summary": "Alias health probe returning service health and active mode.",
+        "responses": {
+          "200": {
+            "description": "Service is healthy.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HealthResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/demo/scenarios": {
+      "get": {
+        "tags": ["Demo"],
+        "operationId": "listDemoScenarios",
+        "summary": "List the three deterministic Judge Demo scenarios.",
+        "responses": {
+          "200": {
+            "description": "List of demo scenarios (scenario-a, scenario-b, scenario-c).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DemoScenarioListResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/demo/{scenario_id}": {
+      "post": {
+        "tags": ["Demo"],
+        "operationId": "startDemoScenario",
+        "summary": "Create a deterministic pre-extracted SessionState for a demo scenario.",
+        "parameters": [
+          {
+            "name": "scenario_id",
+            "in": "path",
+            "required": true,
+            "schema": { "$ref": "#/components/schemas/ScenarioId" }
+          },
+          {
+            "name": "ephemeral",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "boolean", "default": false }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pre-extracted demo SessionState with sample image URLs and normalized box_2d coordinates.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SessionState" }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown scenario_id.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/samples/{filename}": {
+      "get": {
+        "tags": ["Demo"],
+        "operationId": "getSampleAsset",
+        "summary": "Serve a generated deterministic sample prescription or blister-strip image.",
+        "parameters": [
+          {
+            "name": "filename",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sample image file (SVG or PNG).",
+            "content": {
+              "image/svg+xml": { "schema": { "type": "string", "format": "binary" } },
+              "image/png": { "schema": { "type": "string", "format": "binary" } }
+            }
+          },
+          "404": {
+            "description": "Sample asset not found.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/uploads/{session_id}/{filename}": {
+      "get": {
+        "tags": ["Prescriptions"],
+        "operationId": "getUploadedAsset",
+        "summary": "Serve an uploaded prescription or blister-strip file for an active session.",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "filename",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stored image or PDF asset.",
+            "content": {
+              "application/octet-stream": { "schema": { "type": "string", "format": "binary" } }
+            }
+          },
+          "404": {
+            "description": "File or session missing or purged.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/prescriptions/extract": {
+      "post": {
+        "tags": ["Prescriptions"],
+        "operationId": "extractPrescription",
+        "summary": "Upload prescription images or PDFs (and optional blister strips) and extract structured medications with bounding boxes.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["files"],
+                "properties": {
+                  "files": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": { "type": "string", "format": "binary" },
+                    "description": "Prescription images (JPEG/PNG/WEBP) or discharge PDFs."
+                  },
+                  "strip_files": {
+                    "type": "array",
+                    "items": { "type": "string", "format": "binary" },
+                    "description": "Optional physical medicine blister-strip photos."
+                  },
+                  "ephemeral": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Marks session for zero-retention auto-wipe (INV-10)."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Extracted SessionState with quality_check and dedup_summary.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SessionState" }
+              }
+            }
+          },
+          "422": {
+            "description": "INV-04 quality rejection for blurry, rotated, or non-medical uploads. Zero drugs hallucinated.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/QualityRejectError" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/prescriptions/{session_id}/strips": {
+      "post": {
+        "tags": ["Prescriptions"],
+        "operationId": "uploadBlisterStrips",
+        "summary": "Upload one or more physical blister-strip photos to an existing session.",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["strip_files"],
+                "properties": {
+                  "strip_files": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": { "type": "string", "format": "binary" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated SessionState including newly extracted strip_items and strip_image_urls.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SessionState" }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found or wiped.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "422": {
+            "description": "Strip image rejected by quality pre-flight check (INV-04).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/QualityRejectError" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/prescriptions/{session_id}": {
+      "get": {
+        "tags": ["Prescriptions"],
+        "operationId": "getPrescriptionSession",
+        "summary": "Retrieve the full SessionState for a session.",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current SessionState.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SessionState" }
+              }
+            }
+          },
+          "404": {
+            "description": "Session missing or wiped (INV-10).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["Prescriptions"],
+        "operationId": "wipePrescriptionSession",
+        "summary": "Immediately purge stored images and database records for a session (INV-10).",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Session images and database row purged. Subsequent GET returns 404.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/WipeResponse" }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/prescriptions/{session_id}/confirm": {
+      "post": {
+        "tags": ["Prescriptions"],
+        "operationId": "confirmPrescription",
+        "summary": "Enforce INV-01 HITL gate and run FDC decomposition, ADK/OpenFDA verification, and strip cross-matching.",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ConfirmRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Verified SessionState with verification report, strip_matches, and schedule_timeline.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SessionState" }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found or wiped.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "409": {
+            "description": "INV-01 HITL Hard Gate blocked verification due to unconfirmed low-confidence or incomplete drug items.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HitlGateError" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/prescriptions/{session_id}/fhir": {
+      "get": {
+        "tags": ["Prescriptions"],
+        "operationId": "exportFhirBundle",
+        "summary": "Export an ABDM-ready FHIR R4 Bundle of MedicationRequest resources (INV-09).",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Valid FHIR R4 Bundle (type: collection).",
+            "content": {
+              "application/fhir+json": {
+                "schema": { "$ref": "#/components/schemas/FhirBundle" }
+              },
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/FhirBundle" }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found or wiped.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "409": {
+            "description": "Session is not verified yet (INV-09).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/NotVerifiedError" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/chat/{session_id}": {
+      "post": {
+        "tags": ["Voice & Chat"],
+        "operationId": "chatWithCarePlan",
+        "summary": "Grounded multilingual Q&A fallback supporting en, te, hi, ta, Tenglish, and Hinglish (INV-07, INV-08, INV-02).",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ChatRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Grounded non-diagnostic reply citing verified regimen and risk alerts.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ChatResponse" }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found or wiped.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "x-websocket-endpoints": {
+    "/ws/voice/{session_id}": {
+      "description": "Bidirectional Gemini Live API (gemini-live-1 pinned to api_version='v1beta') WebSocket proxy. Streams 16kHz PCM audio in and 24kHz PCM audio plus transcripts out.",
+      "queryParameters": {
+        "lang": {
+          "type": "string",
+          "enum": ["en", "te", "hi", "ta"],
+          "default": "en"
+        }
+      },
+      "clientMessages": [
+        "Binary frames: 16kHz signed 16-bit little-endian PCM audio chunks.",
+        "JSON control frames matching VoiceClientControlMessage."
+      ],
+      "serverMessages": [
+        "Binary frames: 24kHz signed 16-bit little-endian PCM audio chunks.",
+        "JSON event frames matching VoiceServerEvent (transcript, turn_complete, fallback_required, error)."
+      ]
+    }
+  },
+  "components": {
+    "schemas": {
+      "AppMode": {
+        "type": "string",
+        "enum": ["live", "demo"]
+      },
+      "StorageBackend": {
+        "type": "string",
+        "enum": ["firestore", "sqlite"]
+      },
+      "SessionStatus": {
+        "type": "string",
+        "enum": ["EXTRACTED", "VERIFIED", "WIPED"]
+      },
+      "ScenarioId": {
+        "type": "string",
+        "enum": ["scenario-a", "scenario-b", "scenario-c"]
+      },
+      "LanguageCode": {
+        "type": "string",
+        "enum": ["en", "te", "hi", "ta"]
+      },
+      "Box2D": {
+        "type": "array",
+        "description": "Normalized bounding box [ymin, xmin, ymax, xmax] with values in 0..1000.",
+        "prefixItems": [
+          { "type": "integer", "minimum": 0, "maximum": 1000 },
+          { "type": "integer", "minimum": 0, "maximum": 1000 },
+          { "type": "integer", "minimum": 0, "maximum": 1000 },
+          { "type": "integer", "minimum": 0, "maximum": 1000 }
+        ],
+        "items": false,
+        "minItems": 4,
+        "maxItems": 4
+      },
+      "FrequencyNormalized": {
+        "type": "string",
+        "enum": ["OD", "BD", "TDS", "QID", "HS", "SOS", "PRN", "STAT", "WEEKLY", "UNKNOWN"]
+      },
+      "TimingBucket": {
+        "type": "string",
+        "enum": ["SCHEDULED", "AS_NEEDED", "CONFIRM_TIMING"]
+      },
+      "FoodRelation": {
+        "type": "string",
+        "enum": ["before_food", "after_food", "with_food", "any", "unknown"]
+      },
+      "RiskSeverity": {
+        "type": "string",
+        "enum": ["LOW", "MODERATE", "HIGH", "CRITICAL"]
+      },
+      "RiskType": {
+        "type": "string",
+        "enum": [
+          "DUPLICATE_MOLECULE",
+          "OVERDOSE_THRESHOLD",
+          "DRUG_INTERACTION",
+          "STRENGTH_MISMATCH",
+          "BRAND_MISMATCH",
+          "MISSING_DOSAGE",
+          "AMBIGUOUS_TIMING",
+          "ALLERGY_CAUTION"
+        ]
+      },
+      "StripMatchStatus": {
+        "type": "string",
+        "enum": [
+          "MATCHED",
+          "STRENGTH_MISMATCH",
+          "UNPRESCRIBED_STRIP",
+          "MISSING_STRIP",
+          "EXPIRED_STRIP",
+          "UNMATCHED_RX"
+        ]
+      },
+      "HealthResponse": {
+        "type": "object",
+        "required": ["status", "mode", "storage", "version"],
+        "properties": {
+          "status": { "type": "string", "const": "ok" },
+          "mode": { "$ref": "#/components/schemas/AppMode" },
+          "storage": { "$ref": "#/components/schemas/StorageBackend" },
+          "version": { "type": "string", "example": "1.0.0" }
+        }
+      },
+      "DemoScenarioSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "subtitle",
+          "description",
+          "highlight_tag",
+          "expected_gate",
+          "expected_alert_type",
+          "rx_image_url"
+        ],
+        "properties": {
+          "id": { "$ref": "#/components/schemas/ScenarioId" },
+          "title": { "type": "string" },
+          "subtitle": { "type": "string" },
+          "description": { "type": "string" },
+          "highlight_tag": { "type": "string" },
+          "expected_gate": { "type": "boolean" },
+          "expected_alert_type": { "type": "string" },
+          "rx_image_url": { "type": "string" },
+          "strip_image_url": { "type": ["string", "null"] }
+        }
+      },
+      "DemoScenarioListResponse": {
+        "type": "object",
+        "required": ["scenarios"],
+        "properties": {
+          "scenarios": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/DemoScenarioSummary" }
+          }
+        }
+      },
+      "ComponentMolecule": {
+        "type": "object",
+        "required": ["generic_molecule", "unit"],
+        "properties": {
+          "generic_molecule": { "type": "string" },
+          "strength_mg": { "type": ["number", "null"], "minimum": 0 },
+          "unit": { "type": "string", "default": "mg" }
+        }
+      },
+      "ScheduleCounts": {
+        "type": "object",
+        "required": ["morning", "afternoon", "night", "as_needed", "timing_bucket", "food_relation"],
+        "properties": {
+          "morning": { "type": "integer", "minimum": 0 },
+          "afternoon": { "type": "integer", "minimum": 0 },
+          "night": { "type": "integer", "minimum": 0 },
+          "as_needed": { "type": "boolean" },
+          "timing_bucket": { "$ref": "#/components/schemas/TimingBucket" },
+          "food_relation": { "$ref": "#/components/schemas/FoodRelation" },
+          "notes": { "type": ["string", "null"] }
+        }
+      },
+      "ExtractedDrug": {
+        "type": "object",
+        "required": [
+          "id",
+          "brand_name",
+          "schedule",
+          "box_2d",
+          "page_index",
+          "confidence",
+          "verified_by_human",
+          "needs_review",
+          "review_reasons",
+          "component_molecules"
+        ],
+        "properties": {
+          "id": { "type": "string" },
+          "brand_name": { "type": "string" },
+          "generic_hint": { "type": ["string", "null"] },
+          "dosage_strength": { "type": ["string", "null"] },
+          "dosage_form": { "type": ["string", "null"] },
+          "frequency_raw": { "type": ["string", "null"] },
+          "frequency_normalized": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/FrequencyNormalized" },
+              { "type": "null" }
+            ]
+          },
+          "duration_days": { "type": ["integer", "null"], "minimum": 1 },
+          "schedule": { "$ref": "#/components/schemas/ScheduleCounts" },
+          "box_2d": { "$ref": "#/components/schemas/Box2D" },
+          "page_index": { "type": "integer", "minimum": 0 },
+          "source_image_url": { "type": ["string", "null"] },
+          "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+          "verified_by_human": { "type": "boolean" },
+          "needs_review": { "type": "boolean" },
+          "review_reasons": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "component_molecules": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ComponentMolecule" }
+          }
+        }
+      },
+      "StripItem": {
+        "type": "object",
+        "required": ["id", "brand_name", "box_2d", "confidence", "components"],
+        "properties": {
+          "id": { "type": "string" },
+          "brand_name": { "type": "string" },
+          "generic_molecule": { "type": ["string", "null"] },
+          "strength_label": { "type": ["string", "null"] },
+          "strength_mg": { "type": ["number", "null"], "minimum": 0 },
+          "dosage_form": { "type": ["string", "null"] },
+          "batch_number": { "type": ["string", "null"] },
+          "expiry_date": { "type": ["string", "null"] },
+          "manufacturer": { "type": ["string", "null"] },
+          "box_2d": { "$ref": "#/components/schemas/Box2D" },
+          "source_image_url": { "type": ["string", "null"] },
+          "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+          "components": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ComponentMolecule" }
+          }
+        }
+      },
+      "QualityCheck": {
+        "type": "object",
+        "required": ["passed", "is_blurry", "is_rotated", "is_non_medical", "resolution_ok", "issues"],
+        "properties": {
+          "passed": { "type": "boolean" },
+          "is_blurry": { "type": "boolean" },
+          "is_rotated": { "type": "boolean" },
+          "is_non_medical": { "type": "boolean" },
+          "laplacian_variance": { "type": ["number", "null"] },
+          "resolution_ok": { "type": "boolean" },
+          "issues": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "retake_prompt": { "type": ["string", "null"] }
+        }
+      },
+      "DedupMergedPair": {
+        "type": "object",
+        "required": ["kept_drug_id", "dropped_label", "page_index", "reason"],
+        "properties": {
+          "kept_drug_id": { "type": "string" },
+          "dropped_label": { "type": "string" },
+          "page_index": { "type": "integer", "minimum": 0 },
+          "reason": { "type": "string" }
+        }
+      },
+      "DedupSummary": {
+        "type": "object",
+        "required": ["pages_processed", "raw_items_found", "duplicates_merged", "merged_pairs"],
+        "properties": {
+          "pages_processed": { "type": "integer", "minimum": 0 },
+          "raw_items_found": { "type": "integer", "minimum": 0 },
+          "duplicates_merged": { "type": "integer", "minimum": 0 },
+          "merged_pairs": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/DedupMergedPair" }
+          }
+        }
+      },
+      "GenericMapping": {
+        "type": "object",
+        "required": ["drug_id", "brand_name", "generic_molecule", "unit", "is_fdc", "source"],
+        "properties": {
+          "drug_id": { "type": "string" },
+          "brand_name": { "type": "string" },
+          "generic_molecule": { "type": "string" },
+          "strength_mg": { "type": ["number", "null"], "minimum": 0 },
+          "unit": { "type": "string", "default": "mg" },
+          "dose_multiplier_per_day": { "type": ["number", "null"], "minimum": 0 },
+          "daily_dose_mg": { "type": ["number", "null"], "minimum": 0 },
+          "is_fdc": { "type": "boolean" },
+          "source": {
+            "type": "string",
+            "enum": ["openfda", "google_search", "fdc_catalog", "rx_hint"]
+          }
+        }
+      },
+      "MoleculeLoad": {
+        "type": "object",
+        "required": ["generic_molecule", "total_daily_mg", "unit", "source_drugs", "exceeds_recommended_max"],
+        "properties": {
+          "generic_molecule": { "type": "string" },
+          "total_daily_mg": { "type": "number", "minimum": 0 },
+          "max_safe_daily_mg": { "type": ["number", "null"], "minimum": 0 },
+          "unit": { "type": "string", "default": "mg" },
+          "source_drugs": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "exceeds_recommended_max": { "type": "boolean" },
+          "ratio_to_max": { "type": ["number", "null"], "minimum": 0 }
+        }
+      },
+      "RiskCitation": {
+        "type": "object",
+        "required": ["title", "url", "source"],
+        "properties": {
+          "title": { "type": "string" },
+          "url": { "type": "string" },
+          "source": {
+            "type": "string",
+            "enum": ["OpenFDA", "NLEM", "Google Search", "CDSCO", "Deterministic FDC Engine"]
+          }
+        }
+      },
+      "RiskFlag": {
+        "type": "object",
+        "required": [
+          "id",
+          "severity",
+          "type",
+          "title",
+          "details",
+          "involved_drug_ids",
+          "involved_molecules",
+          "citations",
+          "action_required"
+        ],
+        "properties": {
+          "id": { "type": "string" },
+          "severity": { "$ref": "#/components/schemas/RiskSeverity" },
+          "type": { "$ref": "#/components/schemas/RiskType" },
+          "title": { "type": "string" },
+          "details": { "type": "string" },
+          "involved_drug_ids": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "involved_molecules": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "daily_load_mg": { "type": ["number", "null"], "minimum": 0 },
+          "max_safe_daily_mg": { "type": ["number", "null"], "minimum": 0 },
+          "citations": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "#/components/schemas/RiskCitation" }
+          },
+          "search_rendered_content": { "type": ["string", "null"] },
+          "action_required": { "type": "string" }
+        }
+      },
+      "StripMatch": {
+        "type": "object",
+        "required": ["id", "status", "message", "severity", "action_required"],
+        "properties": {
+          "id": { "type": "string" },
+          "status": { "$ref": "#/components/schemas/StripMatchStatus" },
+          "rx_drug_id": { "type": ["string", "null"] },
+          "strip_item_id": { "type": ["string", "null"] },
+          "rx_brand_name": { "type": ["string", "null"] },
+          "strip_brand_name": { "type": ["string", "null"] },
+          "rx_strength": { "type": ["string", "null"] },
+          "strip_strength": { "type": ["string", "null"] },
+          "message": { "type": "string" },
+          "severity": { "$ref": "#/components/schemas/RiskSeverity" },
+          "action_required": { "type": "string" }
+        }
+      },
+      "VerificationReport": {
+        "type": "object",
+        "required": [
+          "generic_mappings",
+          "molecule_loads",
+          "risk_flags",
+          "safety_banner",
+          "grounded_sources",
+          "verified_at",
+          "engine_mode"
+        ],
+        "properties": {
+          "generic_mappings": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/GenericMapping" }
+          },
+          "molecule_loads": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/MoleculeLoad" }
+          },
+          "risk_flags": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/RiskFlag" }
+          },
+          "safety_banner": {
+            "type": "string",
+            "const": "Verify with Doctor or Pharmacist"
+          },
+          "grounded_sources": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/RiskCitation" }
+          },
+          "search_rendered_content": { "type": ["string", "null"] },
+          "verified_at": { "type": "string", "format": "date-time" },
+          "engine_mode": { "$ref": "#/components/schemas/AppMode" }
+        }
+      },
+      "ScheduleSlotItem": {
+        "type": "object",
+        "required": ["drug_id", "brand_name", "dose_count", "food_relation", "has_risk_flag"],
+        "properties": {
+          "drug_id": { "type": "string" },
+          "brand_name": { "type": "string" },
+          "dosage_strength": { "type": ["string", "null"] },
+          "dose_count": { "type": "number", "minimum": 0 },
+          "food_relation": { "$ref": "#/components/schemas/FoodRelation" },
+          "has_risk_flag": { "type": "boolean" },
+          "risk_severity": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/RiskSeverity" },
+              { "type": "null" }
+            ]
+          },
+          "notes": { "type": ["string", "null"] }
+        }
+      },
+      "ScheduleTimeline": {
+        "type": "object",
+        "required": ["morning", "afternoon", "night", "as_needed_or_confirm"],
+        "properties": {
+          "morning": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ScheduleSlotItem" }
+          },
+          "afternoon": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ScheduleSlotItem" }
+          },
+          "night": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ScheduleSlotItem" }
+          },
+          "as_needed_or_confirm": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ScheduleSlotItem" }
+          }
+        }
+      },
+      "SessionState": {
+        "type": "object",
+        "required": [
+          "session_id",
+          "status",
+          "mode",
+          "ephemeral",
+          "created_at",
+          "disclaimer",
+          "image_urls",
+          "strip_image_urls",
+          "quality_check",
+          "dedup_summary",
+          "extracted_drugs",
+          "strip_items",
+          "unconfirmed_item_ids",
+          "strip_matches",
+          "schedule_timeline"
+        ],
+        "properties": {
+          "session_id": { "type": "string" },
+          "status": { "$ref": "#/components/schemas/SessionStatus" },
+          "mode": { "$ref": "#/components/schemas/AppMode" },
+          "ephemeral": { "type": "boolean" },
+          "scenario_id": { "type": ["string", "null"] },
+          "created_at": { "type": "string", "format": "date-time" },
+          "confirmed_at": { "type": ["string", "null"], "format": "date-time" },
+          "disclaimer": { "type": "string", "const": "Verify with Doctor or Pharmacist" },
+          "image_urls": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "strip_image_urls": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "quality_check": { "$ref": "#/components/schemas/QualityCheck" },
+          "dedup_summary": { "$ref": "#/components/schemas/DedupSummary" },
+          "extracted_drugs": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ExtractedDrug" }
+          },
+          "strip_items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StripItem" }
+          },
+          "unconfirmed_item_ids": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "verification": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/VerificationReport" },
+              { "type": "null" }
+            ]
+          },
+          "strip_matches": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StripMatch" }
+          },
+          "schedule_timeline": { "$ref": "#/components/schemas/ScheduleTimeline" }
+        }
+      },
+      "ConfirmRequest": {
+        "type": "object",
+        "required": ["drugs"],
+        "properties": {
+          "drugs": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ExtractedDrug" }
+          },
+          "strip_items": {
+            "type": ["array", "null"],
+            "items": { "$ref": "#/components/schemas/StripItem" }
+          },
+          "language": { "$ref": "#/components/schemas/LanguageCode" }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "required": ["detail"],
+        "properties": {
+          "detail": { "type": "string" },
+          "code": { "type": ["string", "null"] }
+        }
+      },
+      "HitlGateError": {
+        "type": "object",
+        "required": ["detail", "code", "unconfirmed_item_ids"],
+        "properties": {
+          "detail": { "type": "string" },
+          "code": { "type": "string", "const": "HITL_CONFIRMATION_REQUIRED" },
+          "unconfirmed_item_ids": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string" }
+          }
+        }
+      },
+      "QualityRejectError": {
+        "type": "object",
+        "required": ["detail", "code", "quality_check", "retake_prompt"],
+        "properties": {
+          "detail": { "type": "string" },
+          "code": { "type": "string", "const": "IMAGE_QUALITY_REJECTED" },
+          "quality_check": { "$ref": "#/components/schemas/QualityCheck" },
+          "retake_prompt": { "type": "string" }
+        }
+      },
+      "NotVerifiedError": {
+        "type": "object",
+        "required": ["detail", "code"],
+        "properties": {
+          "detail": { "type": "string" },
+          "code": { "type": "string", "const": "SESSION_NOT_VERIFIED" }
+        }
+      },
+      "WipeResponse": {
+        "type": "object",
+        "required": ["wiped", "session_id"],
+        "properties": {
+          "wiped": { "type": "boolean", "const": true },
+          "session_id": { "type": "string" }
+        }
+      },
+      "ChatRequest": {
+        "type": "object",
+        "required": ["message", "language"],
+        "properties": {
+          "message": { "type": "string", "minLength": 1 },
+          "language": { "$ref": "#/components/schemas/LanguageCode" }
+        }
+      },
+      "ChatResponse": {
+        "type": "object",
+        "required": [
+          "session_id",
+          "language",
+          "reply",
+          "cited_risk_ids",
+          "cited_drug_ids",
+          "citations",
+          "disclaimer",
+          "mode",
+          "tts_hint_lang"
+        ],
+        "properties": {
+          "session_id": { "type": "string" },
+          "language": { "$ref": "#/components/schemas/LanguageCode" },
+          "reply": { "type": "string" },
+          "cited_risk_ids": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "cited_drug_ids": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "citations": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/RiskCitation" }
+          },
+          "disclaimer": { "type": "string", "const": "Verify with Doctor or Pharmacist" },
+          "mode": { "$ref": "#/components/schemas/AppMode" },
+          "tts_hint_lang": { "type": "string", "example": "te-IN" }
+        }
+      },
+      "FhirCoding": {
+        "type": "object",
+        "required": ["system", "display"],
+        "properties": {
+          "system": { "type": "string" },
+          "code": { "type": "string" },
+          "display": { "type": "string" }
+        }
+      },
+      "FhirDosageInstruction": {
+        "type": "object",
+        "required": ["text"],
+        "properties": {
+          "text": { "type": "string" },
+          "asNeededBoolean": { "type": "boolean" },
+          "timing": { "type": "object" },
+          "doseAndRate": {
+            "type": "array",
+            "items": { "type": "object" }
+          }
+        }
+      },
+      "FhirMedicationRequest": {
+        "type": "object",
+        "required": [
+          "resourceType",
+          "id",
+          "status",
+          "intent",
+          "medicationCodeableConcept",
+          "subject",
+          "authoredOn",
+          "dosageInstruction"
+        ],
+        "properties": {
+          "resourceType": { "type": "string", "const": "MedicationRequest" },
+          "id": { "type": "string" },
+          "status": { "type": "string", "const": "active" },
+          "intent": { "type": "string", "const": "order" },
+          "medicationCodeableConcept": {
+            "type": "object",
+            "required": ["text", "coding"],
+            "properties": {
+              "text": { "type": "string" },
+              "coding": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/FhirCoding" }
+              }
+            }
+          },
+          "subject": {
+            "type": "object",
+            "required": ["reference"],
+            "properties": {
+              "reference": { "type": "string" }
+            }
+          },
+          "authoredOn": { "type": "string", "format": "date-time" },
+          "dosageInstruction": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "#/components/schemas/FhirDosageInstruction" }
+          },
+          "note": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["text"],
+              "properties": { "text": { "type": "string" } }
+            }
+          }
+        }
+      },
+      "FhirBundleEntry": {
+        "type": "object",
+        "required": ["fullUrl", "resource"],
+        "properties": {
+          "fullUrl": { "type": "string" },
+          "resource": { "$ref": "#/components/schemas/FhirMedicationRequest" }
+        }
+      },
+      "FhirBundle": {
+        "type": "object",
+        "required": ["resourceType", "id", "type", "timestamp", "entry"],
+        "properties": {
+          "resourceType": { "type": "string", "const": "Bundle" },
+          "id": { "type": "string" },
+          "type": { "type": "string", "const": "collection" },
+          "timestamp": { "type": "string", "format": "date-time" },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "profile": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            }
+          },
+          "entry": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/FhirBundleEntry" }
+          }
+        }
+      },
+      "VoiceClientControlMessage": {
+        "type": "object",
+        "required": ["type"],
+        "properties": {
+          "type": { "type": "string", "enum": ["text_turn", "end_turn", "ping", "set_lang"] },
+          "text": { "type": "string" },
+          "language": { "$ref": "#/components/schemas/LanguageCode" }
+        }
+      },
+      "VoiceServerEvent": {
+        "type": "object",
+        "required": ["type"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["ready", "transcript", "model_transcript", "turn_complete", "fallback_required", "error"]
+          },
+          "text": { "type": "string" },
+          "reason": { "type": "string" },
+          "chat_endpoint": { "type": "string" },
+          "language": { "$ref": "#/components/schemas/LanguageCode" }
+        }
+      }
+    }
+  }
+}

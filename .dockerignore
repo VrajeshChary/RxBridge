@@ -1,0 +1,56 @@
+# Python environments and caches
+backend/.venv/
+.venv/
+**/__pycache__/
+**/*.py[cod]
+**/*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+coverage/
+.coverage
+
+# Frontend dependencies and local build output (rebuilt inside Stage 1)
+frontend/node_modules/
+frontend/dist/
+npm-debug.log*
+
+# Local runtime state and patient uploads
+tmp_data/
+**/tmp_data/
+tmp_uploads/
+backend/tmp_data/
+*.sqlite
+*.sqlite3
+*.db
+
+# Secrets and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*credentials*.json
+*service-account*.json
+.gcp-deploy/
+
+# Non-runtime workspace files
+.git/
+.gitignore
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+tests/
+docs/
+scripts/
+contracts/
+docker-compose.yml
+cloudbuild.yaml
+README.md
+AGENTS.md
+plan.md
+research.md
+*.pdf

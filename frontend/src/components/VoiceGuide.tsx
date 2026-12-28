@@ -1,0 +1,737 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  ExternalLink,
+  Hand,
+  MessageSquare,
+  Mic,
+  MicOff,
+  Send,
+  ShieldAlert,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
+import {
+  SAFETY_BANNER,
+  type LanguageCode,
+  type RiskCitation,
+  type SessionState,
+} from "../types/rx";
+import {
+  buildVoiceWsUrl,
+  parseVoiceServerEvent,
+  sendChatMessage,
+} from "../lib/api";
+import {
+  PcmPlaybackQueue,
+  downsampleTo16k,
+  float32ToInt16Pcm,
+  speakWithBrowserTts,
+  stopBrowserTts,
+} from "../lib/audio";
+import { getLanguageMeta, isValidExternalUrl } from "../lib/domain";
+
+export interface VoiceGuideProps {
+  session: SessionState;
+}
+
+type VoiceConnectionState =
+  | "idle"
+  | "connecting"
+  | "live"
+  | "fallback"
+  | "speaking";
+
+interface GuideMessage {
+  id: string;
+  role: "user" | "assistant" | "system";
+  text: string;
+  language: LanguageCode;
+  ttsLocale?: string;
+  citedRiskIds?: string[];
+  citations?: RiskCitation[];
+  disclaimer?: string;
+}
+
+const LANGUAGES: readonly LanguageCode[] = ["en", "te", "hi", "ta"];
+
+function createId(): string {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function VoiceGuide({ session }: VoiceGuideProps) {
+  const [language, setLanguage] = useState<LanguageCode>("en");
+  const [connState, setConnState] = useState<VoiceConnectionState>("idle");
+  const [fallbackReason, setFallbackReason] = useState<string | null>(null);
+  const [messages, setMessages] = useState<GuideMessage[]>([]);
+  const [inputText, setInputText] = useState("");
+  const [isSending, setIsSending] = useState(false);
+  const [autoSpeak, setAutoSpeak] = useState(true);
+  const [isSpeakingTts, setIsSpeakingTts] = useState(false);
+
+  const wsRef = useRef<WebSocket | null>(null);
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const processorRef = useRef<ScriptProcessorNode | null>(null);
+  const playbackRef = useRef<PcmPlaybackQueue | null>(null);
+  const scrollEndRef = useRef<HTMLDivElement | null>(null);
+
+  const langMeta = getLanguageMeta(language);
+
+  useEffect(() => {
+    const el = scrollEndRef.current;
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [messages.length]);
+
+  useEffect(() => {
+    return () => {
+      teardownVoiceSession();
+      playbackRef.current?.dispose();
+      stopBrowserTts();
+    };
+  }, []);
+
+  function teardownVoiceSession() {
+    if (processorRef.current) {
+      processorRef.current.disconnect();
+      processorRef.current.onaudioprocess = null;
+      processorRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      void audioCtxRef.current.close();
+      audioCtxRef.current = null;
+    }
+    if (micStreamRef.current) {
+      for (const track of micStreamRef.current.getTracks()) {
+        track.stop();
+      }
+      micStreamRef.current = null;
+    }
+    if (wsRef.current) {
+      try {
+        wsRef.current.close();
+      } catch {
+        // Socket may already be closed.
+      }
+      wsRef.current = null;
+    }
+    playbackRef.current?.interrupt();
+  }
+
+  function enterFallback(reason: string) {
+    teardownVoiceSession();
+    setConnState("fallback");
+    setFallbackReason(reason);
+  }
+
+  function handleInterrupt() {
+    playbackRef.current?.interrupt();
+    stopBrowserTts();
+    setIsSpeakingTts(false);
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: "end_turn" }));
+    }
+    if (connState === "speaking") {
+      setConnState("live");
+    }
+  }
+
+  async function startLiveVoice() {
+    setFallbackReason(null);
+    setConnState("connecting");
+
+    if (typeof WebSocket === "undefined") {
+      enterFallback("WebSocket voice is unavailable in this browser. Switched to grounded text Q&A.");
+      return;
+    }
+
+    if (playbackRef.current === null) {
+      playbackRef.current = new PcmPlaybackQueue(24000);
+    }
+
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(buildVoiceWsUrl(session.session_id, language));
+      ws.binaryType = "arraybuffer";
+    } catch {
+      enterFallback("Unable to open live voice socket. Switched to grounded text Q&A.");
+      return;
+    }
+
+    wsRef.current = ws;
+
+    ws.onmessage = (event) => {
+      if (event.data instanceof ArrayBuffer) {
+        if (event.data.byteLength > 4) {
+          playbackRef.current?.enqueue(event.data);
+          setConnState("speaking");
+        }
+        return;
+      }
+
+      if (typeof event.data !== "string") return;
+      const parsed = parseVoiceServerEvent(event.data);
+      if (!parsed) return;
+
+      switch (parsed.type) {
+        case "ready":
+          setConnState("live");
+          break;
+        case "transcript":
+          if (parsed.text) {
+            const textVal = parsed.text;
+            setMessages((prev) => [
+              ...prev,
+              { id: createId(), role: "user", text: textVal, language },
+            ]);
+          }
+          break;
+        case "model_transcript":
+          if (parsed.text) {
+            const textVal = parsed.text;
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: createId(),
+                role: "assistant",
+                text: textVal,
+                language,
+                disclaimer: SAFETY_BANNER,
+              },
+            ]);
+          }
+          break;
+        case "turn_complete":
+          setConnState("live");
+          break;
+        case "fallback_required":
+          enterFallback(
+            parsed.reason ??
+              "Live voice mode is offline. Switched to grounded text Q&A with browser voice playback.",
+          );
+          break;
+        case "error":
+          enterFallback(
+            parsed.reason ??
+              parsed.text ??
+              "Live voice encountered an error. Switched to grounded text Q&A.",
+          );
+          break;
+        default: {
+          const _exhaustive: never = parsed;
+          return _exhaustive;
+        }
+      }
+    };
+
+    ws.onerror = () => {
+      enterFallback(
+        "Live voice connection failed. Using grounded text Q&A with browser TTS.",
+      );
+    };
+
+    ws.onclose = () => {
+      setConnState((prev) => (prev === "fallback" ? "fallback" : "idle"));
+    };
+
+    // Attempt microphone capture; degrade cleanly to text mode if denied or unavailable
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices ||
+      !navigator.mediaDevices.getUserMedia
+    ) {
+      enterFallback(
+        "Microphone access is unavailable in this environment. Using grounded text Q&A.",
+      );
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      micStreamRef.current = stream;
+
+      const audioCtx = new AudioContext();
+      audioCtxRef.current = audioCtx;
+      const source = audioCtx.createMediaStreamSource(stream);
+      const processor = audioCtx.createScriptProcessor(4096, 1, 1);
+      processorRef.current = processor;
+
+      processor.onaudioprocess = (audioEvent) => {
+        if (ws.readyState !== WebSocket.OPEN) return;
+        const channel = audioEvent.inputBuffer.getChannelData(0);
+        const downsampled = downsampleTo16k(channel, audioCtx.sampleRate);
+        const pcmBuffer = float32ToInt16Pcm(downsampled);
+        ws.send(pcmBuffer);
+      };
+
+      source.connect(processor);
+      processor.connect(audioCtx.destination);
+      setConnState((prev) => (prev === "fallback" ? "fallback" : "live"));
+    } catch {
+      enterFallback(
+        "Microphone permission denied. Switched to grounded text Q&A with browser voice playback.",
+      );
+    }
+  }
+
+  function stopLiveVoice() {
+    teardownVoiceSession();
+    setConnState((prev) => (prev === "fallback" ? "fallback" : "idle"));
+  }
+
+  function switchLanguage(nextLang: LanguageCode) {
+    setLanguage(nextLang);
+    stopBrowserTts();
+    setIsSpeakingTts(false);
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(
+        JSON.stringify({ type: "set_lang", language: nextLang }),
+      );
+    }
+  }
+
+  async function submitQuestion(textToSend: string) {
+    const trimmed = textToSend.trim();
+    if (trimmed.length === 0 || isSending) return;
+
+    setInputText("");
+    setMessages((prev) => [
+      ...prev,
+      { id: createId(), role: "user", text: trimmed, language },
+    ]);
+
+    // If Live WS is active, also send text turn over socket; otherwise use HTTP /api/chat
+    if (
+      connState === "live" &&
+      wsRef.current &&
+      wsRef.current.readyState === WebSocket.OPEN
+    ) {
+      wsRef.current.send(
+        JSON.stringify({ type: "text_turn", text: trimmed, language }),
+      );
+      return;
+    }
+
+    setIsSending(true);
+    try {
+      const response = await sendChatMessage(session.session_id, {
+        message: trimmed,
+        language,
+      });
+
+      const assistantMsg: GuideMessage = {
+        id: createId(),
+        role: "assistant",
+        text: response.reply,
+        language: response.language,
+        ttsLocale: response.tts_hint_lang,
+        citedRiskIds: response.cited_risk_ids,
+        citations: response.citations,
+        disclaimer: response.disclaimer,
+      };
+      setMessages((prev) => [...prev, assistantMsg]);
+
+      if (autoSpeak) {
+        speakWithBrowserTts(
+          response.reply,
+          response.tts_hint_lang,
+          () => setIsSpeakingTts(true),
+          () => setIsSpeakingTts(false),
+        );
+      }
+    } catch (err) {
+      const errText =
+        err instanceof Error ? err.message : "Unable to answer right now.";
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: createId(),
+          role: "system",
+          text: errText,
+          language,
+        },
+      ]);
+    } finally {
+      setIsSending(false);
+    }
+  }
+
+  function handleFormSubmit(event: FormEvent) {
+    event.preventDefault();
+    void submitQuestion(inputText);
+  }
+
+  const isOrbActive = connState === "live" || connState === "speaking" || isSpeakingTts;
+
+  return (
+    <section className="rx-fade-in mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      {/* Persistent Safety Banner (INV-02) */}
+      <div
+        role="note"
+        className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal/35 bg-teal-tint px-4 py-3 text-teal-dark"
+      >
+        <div className="flex items-center gap-2.5">
+          <ShieldAlert className="h-5 w-5 shrink-0" aria-hidden="true" />
+          <span className="text-[0.9rem] font-semibold">{SAFETY_BANNER}</span>
+        </div>
+        <span className="text-[0.78rem] text-ink-muted">
+          Answers use only your verified prescription and safety alerts.
+        </span>
+      </div>
+
+      {/* Header + Language pills */}
+      <div className="mb-6 flex flex-col gap-4 border-b border-border pb-4 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <p className="text-[0.75rem] font-semibold uppercase tracking-wider text-teal-dark">
+            Step 4: Multilingual voice and Q&amp;A guidance
+          </p>
+          <h1 className="mt-1 text-[1.5rem] font-semibold tracking-[-0.025em] text-ink sm:text-[1.85rem]">
+            Voice Guide
+          </h1>
+          <p className="text-muted-accessible mt-1 text-[0.88rem] text-ink-muted">
+            Ask in English, Telugu, Hindi, Tamil, Tenglish, or Hinglish.
+          </p>
+        </div>
+
+        <div
+          role="group"
+          aria-label="Select guidance language"
+          className="flex flex-wrap items-center gap-1.5"
+        >
+          {LANGUAGES.map((code) => {
+            const meta = getLanguageMeta(code);
+            const active = language === code;
+            return (
+              <button
+                key={code}
+                type="button"
+                onClick={() => switchLanguage(code)}
+                data-testid={`lang-pill-${code}`}
+                aria-pressed={active}
+                className={`rounded-full border px-3.5 py-1.5 text-[0.85rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
+                  active
+                    ? "border-teal bg-teal text-canvas"
+                    : "border-border bg-canvas text-ink hover:bg-surface"
+                }`}
+              >
+                {meta.nativeLabel}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* LEFT: Minimalist flat Waveform Orb + Live Mic controls */}
+        <div className="flex flex-col items-center justify-between rounded-2xl border border-border bg-surface p-6 lg:col-span-5">
+          <div className="w-full text-center">
+            <span
+              data-testid="voice-status-badge"
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[0.74rem] font-semibold uppercase tracking-wider ${
+                isOrbActive
+                  ? "border-teal/40 bg-teal-tint text-teal-dark"
+                  : connState === "fallback"
+                    ? "border-amber-border bg-amber-fill text-amber"
+                    : "border-border-strong bg-canvas text-ink-muted"
+              }`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  isOrbActive
+                    ? "bg-teal"
+                    : connState === "fallback"
+                      ? "bg-amber"
+                      : "bg-ink-subtle"
+                }`}
+              />
+              {connState === "live"
+                ? "Live audio active"
+                : connState === "speaking" || isSpeakingTts
+                  ? "Speaking guidance"
+                  : connState === "connecting"
+                    ? "Connecting..."
+                    : connState === "fallback"
+                      ? "Text Q&A + Browser TTS"
+                      : "Ready"}
+            </span>
+          </div>
+
+          {/* Flat SVG concentric Waveform Orb */}
+          <div className="my-6 flex items-center justify-center">
+            <svg
+              viewBox="0 0 220 220"
+              className="h-48 w-48 sm:h-56 sm:w-56"
+              aria-hidden="true"
+            >
+              <circle
+                cx="110"
+                cy="110"
+                r="92"
+                fill="none"
+                stroke={isOrbActive ? "#0D9488" : "#CBD5E1"}
+                strokeWidth="1.5"
+                strokeOpacity={isOrbActive ? 0.35 : 0.6}
+                className={isOrbActive ? "rx-orb-ring-outer" : ""}
+              />
+              <circle
+                cx="110"
+                cy="110"
+                r="70"
+                fill={isOrbActive ? "#CCFBF1" : "#F1F5F9"}
+                fillOpacity={isOrbActive ? 0.48 : 0.8}
+                stroke={isOrbActive ? "#0D9488" : "#CBD5E1"}
+                strokeWidth="1.5"
+                className={isOrbActive ? "rx-orb-ring-inner" : ""}
+              />
+              <circle
+                cx="110"
+                cy="110"
+                r="46"
+                fill={isOrbActive ? "#0D9488" : "#0F172A"}
+              />
+              {/* Clean 5-bar waveform motif */}
+              {[
+                { x: 92, h: isOrbActive ? 22 : 12 },
+                { x: 101, h: isOrbActive ? 34 : 18 },
+                { x: 110, h: isOrbActive ? 42 : 24 },
+                { x: 119, h: isOrbActive ? 30 : 18 },
+                { x: 128, h: isOrbActive ? 20 : 12 },
+              ].map((bar) => (
+                <rect
+                  key={bar.x}
+                  x={bar.x - 2}
+                  y={110 - bar.h / 2}
+                  width="4"
+                  height={bar.h}
+                  rx="2"
+                  fill="#FFFFFF"
+                />
+              ))}
+            </svg>
+          </div>
+
+          <div className="w-full space-y-3">
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              {connState === "live" || connState === "speaking" || connState === "connecting" ? (
+                <button
+                  type="button"
+                  onClick={stopLiveVoice}
+                  data-testid="mic-stop-btn"
+                  className="inline-flex items-center gap-2 rounded-lg bg-crimson px-5 py-2.5 text-[0.88rem] font-semibold text-canvas transition-colors hover:bg-crimson/90"
+                >
+                  <MicOff className="h-4 w-4" aria-hidden="true" />
+                  <span>Stop Mic</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void startLiveVoice()}
+                  data-testid="mic-start-btn"
+                  className="inline-flex items-center gap-2 rounded-lg bg-teal px-5 py-2.5 text-[0.88rem] font-semibold text-canvas transition-colors hover:bg-teal-dark"
+                >
+                  <Mic className="h-4 w-4" aria-hidden="true" />
+                  <span>Start Live Voice</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handleInterrupt}
+                disabled={!isOrbActive}
+                data-testid="barge-in-btn"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border-strong bg-canvas px-4 py-2.5 text-[0.85rem] font-medium text-ink transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <Hand className="h-4 w-4" aria-hidden="true" />
+                <span>Interrupt</span>
+              </button>
+            </div>
+
+            <div className="flex items-center justify-center">
+              <button
+                type="button"
+                onClick={() => {
+                  if (autoSpeak) {
+                    stopBrowserTts();
+                    setIsSpeakingTts(false);
+                  }
+                  setAutoSpeak((v) => !v);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[0.78rem] font-medium text-ink-muted hover:bg-surface-muted hover:text-ink"
+              >
+                {autoSpeak ? (
+                  <Volume2 className="h-3.5 w-3.5 text-teal" aria-hidden="true" />
+                ) : (
+                  <VolumeX className="h-3.5 w-3.5 text-ink-subtle" aria-hidden="true" />
+                )}
+                <span>
+                  Browser voice readout: {autoSpeak ? "On" : "Off"}
+                </span>
+              </button>
+            </div>
+
+            {fallbackReason !== null && (
+              <div
+                data-testid="voice-fallback-banner"
+                className="rounded-xl border border-amber-border bg-amber-fill px-3.5 py-2.5 text-[0.8rem] text-ink"
+              >
+                <p className="font-semibold text-amber">
+                  Fallback mode active
+                </p>
+                <p className="mt-0.5 text-ink-muted">{fallbackReason}</p>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* RIGHT: Grounded Q&A transcript + Quick-Ask chips */}
+        <div className="flex min-h-[480px] flex-col overflow-hidden rounded-2xl border border-border bg-canvas lg:col-span-7">
+          <div className="flex items-center justify-between border-b border-border bg-surface px-4 py-3">
+            <div className="flex items-center gap-2">
+              <MessageSquare className="h-4 w-4 text-teal" aria-hidden="true" />
+              <h2 className="text-[0.92rem] font-semibold text-ink">
+                Grounded Q&amp;A ({langMeta.englishLabel})
+              </h2>
+            </div>
+            <span className="text-[0.74rem] text-ink-subtle">
+              Session {session.session_id.slice(0, 8)}
+            </span>
+          </div>
+
+          {/* Messages */}
+          <div className="flex-1 space-y-3 overflow-y-auto p-4">
+            {messages.length === 0 ? (
+              <div className="flex h-full flex-col items-center justify-center py-8 text-center">
+                <p className="text-[0.92rem] font-medium text-ink">
+                  Tap a quick question below or start typing.
+                </p>
+                <p className="mt-1 max-w-md text-[0.82rem] text-ink-subtle">
+                  Ask in Tenglish or Hinglish. Answers use only your verified prescription and safety alerts.
+                </p>
+              </div>
+            ) : (
+              messages.map((msg) => (
+                <div
+                  key={msg.id}
+                  data-testid={`chat-msg-${msg.role}`}
+                  className={`flex flex-col ${
+                    msg.role === "user" ? "items-end" : "items-start"
+                  }`}
+                >
+                  <div
+                    className={`max-w-[90%] rounded-2xl px-4 py-3 text-[0.88rem] leading-relaxed ${
+                      msg.role === "user"
+                        ? "bg-ink text-canvas"
+                        : msg.role === "system"
+                          ? "border border-crimson-border/50 bg-crimson-fill text-crimson"
+                          : "border border-border bg-surface text-ink"
+                    }`}
+                  >
+                    <p className="whitespace-pre-wrap">{msg.text}</p>
+
+                    {msg.role === "assistant" && (
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-border pt-2">
+                        {msg.citedRiskIds && msg.citedRiskIds.length > 0 && (
+                          <span className="rounded bg-crimson-fill px-1.5 py-0.5 text-[0.68rem] font-semibold text-crimson">
+                            Cites {msg.citedRiskIds.length}{" "}
+                            {msg.citedRiskIds.length === 1 ? "alert" : "alerts"}
+                          </span>
+                        )}
+                        {msg.citations?.map((c, idx) =>
+                          isValidExternalUrl(c.url) ? (
+                            <a
+                              key={`${c.title}-${idx}`}
+                              href={c.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded-full border border-border-strong bg-canvas px-2 py-0.5 text-[0.68rem] font-medium text-ink-muted hover:border-teal hover:text-teal-dark"
+                            >
+                              <span>{c.source}</span>
+                              <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
+                            </a>
+                          ) : (
+                            <span
+                              key={`${c.title}-${idx}`}
+                              className="rounded-full border border-border-strong bg-canvas px-2 py-0.5 text-[0.68rem] font-medium text-ink-muted"
+                            >
+                              {c.source}
+                            </span>
+                          ),
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            speakWithBrowserTts(
+                              msg.text,
+                              msg.ttsLocale ?? langMeta.ttsLocale,
+                              () => setIsSpeakingTts(true),
+                              () => setIsSpeakingTts(false),
+                            )
+                          }
+                          aria-label="Read answer aloud"
+                          className="ml-auto inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[0.7rem] font-medium text-teal-dark hover:bg-teal-tint"
+                        >
+                          <Volume2 className="h-3 w-3" aria-hidden="true" />
+                          <span>Listen</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {msg.role === "assistant" && msg.disclaimer && (
+                      <p className="mt-1.5 text-[0.72rem] font-semibold text-teal-dark">
+                        {msg.disclaimer}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+            <div ref={scrollEndRef} />
+          </div>
+
+          {/* Language-specific Quick-Ask Chips (INV-08) */}
+          <div className="border-t border-border bg-surface/60 px-4 py-2.5">
+            <div className="flex flex-wrap gap-1.5">
+              {langMeta.quickAsks.map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  disabled={isSending}
+                  onClick={() => void submitQuestion(chip)}
+                  data-testid="quick-ask-chip"
+                  className="rounded-full border border-border-strong bg-canvas px-3 py-1 text-[0.78rem] font-medium text-ink transition-colors hover:border-teal hover:bg-teal-tint hover:text-teal-dark disabled:opacity-50"
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Input composer */}
+          <form
+            onSubmit={handleFormSubmit}
+            className="flex items-center gap-2 border-t border-border bg-canvas p-3"
+          >
+            <input
+              type="text"
+              value={inputText}
+              onChange={(e) => setInputText(e.target.value)}
+              placeholder={langMeta.placeholder}
+              data-testid="chat-input"
+              className="flex-1 rounded-lg border border-border bg-surface px-3.5 py-2.5 text-[0.88rem] text-ink placeholder:text-ink-subtle focus:border-teal focus:bg-canvas focus:outline-none focus:ring-1 focus:ring-teal"
+            />
+            <button
+              type="submit"
+              disabled={isSending || inputText.trim().length === 0}
+              data-testid="chat-send-btn"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-teal px-4 py-2.5 text-[0.86rem] font-semibold text-canvas transition-colors hover:bg-teal-dark disabled:cursor-not-allowed disabled:bg-border-strong disabled:text-ink-subtle"
+            >
+              <Send className="h-4 w-4" aria-hidden="true" />
+              <span>{isSending ? "Sending..." : "Ask"}</span>
+            </button>
+          </form>
+        </div>
+      </div>
+    </section>
+  );
+}

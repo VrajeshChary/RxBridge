@@ -1,0 +1,886 @@
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type WheelEvent,
+} from "react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  GitMerge,
+  Lock,
+  Pill,
+  RotateCcw,
+  ShieldCheck,
+  Upload,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
+import type {
+  ExtractedDrug,
+  FoodRelation,
+  HitlGateError,
+  SessionState,
+} from "../types/rx";
+import {
+  applyFrequencyEdit,
+  boxToSvgRect,
+  drugRequiresHitlReview,
+  formatConfidencePercent,
+  formatFoodShort,
+  getUnconfirmedFlaggedIds,
+  isAsNeededDrug,
+} from "../lib/domain";
+import { resolveAssetUrl } from "../lib/api";
+
+export interface AuditRoomProps {
+  session: SessionState;
+  isConfirming: boolean;
+  isUploadingStrips: boolean;
+  hitlError: HitlGateError | null;
+  actionError: string | null;
+  onConfirmSession: (drugs: ExtractedDrug[]) => void;
+  onUploadStrips: (files: File[]) => void;
+  onClearErrors: () => void;
+}
+
+const FOOD_OPTIONS: ReadonlyArray<{ value: FoodRelation; label: string }> = [
+  { value: "before_food", label: "Before food (AC)" },
+  { value: "after_food", label: "After food (PC)" },
+  { value: "with_food", label: "With food" },
+  { value: "any", label: "Any time" },
+  { value: "unknown", label: "Confirm timing" },
+];
+
+export function AuditRoom({
+  session,
+  isConfirming,
+  isUploadingStrips,
+  hitlError,
+  actionError,
+  onConfirmSession,
+  onUploadStrips,
+  onClearErrors,
+}: AuditRoomProps) {
+  const [drugs, setDrugs] = useState<ExtractedDrug[]>(session.extracted_drugs);
+  const [confirmedAtMap, setConfirmedAtMap] = useState<Record<string, string>>({});
+  const [activeDrugId, setActiveDrugId] = useState<string | null>(
+    session.extracted_drugs[0]?.id ?? null,
+  );
+  const [hoveredDrugId, setHoveredDrugId] = useState<string | null>(null);
+  const [activePageIndex, setActivePageIndex] = useState<number>(0);
+  const [zoom, setZoom] = useState<number>(1);
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState<boolean>(false);
+  const dragStartRef = useRef<{ x: number; y: number; panX: number; panY: number }>({
+    x: 0,
+    y: 0,
+    panX: 0,
+    panY: 0,
+  });
+  const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const stripInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setDrugs(session.extracted_drugs);
+    setActiveDrugId(session.extracted_drugs[0]?.id ?? null);
+    setActivePageIndex(0);
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }, [session.session_id, session.extracted_drugs]);
+
+  const unconfirmedFlaggedIds = getUnconfirmedFlaggedIds(drugs);
+  const serverBlockedIds = new Set(hitlError?.unconfirmed_item_ids ?? []);
+  const totalBlockedCount = unconfirmedFlaggedIds.length;
+  const gateLocked = totalBlockedCount > 0;
+
+  const pageUrls = session.image_urls;
+  const currentImageUrl = pageUrls[activePageIndex] ?? pageUrls[0] ?? null;
+
+  const drugsOnCurrentPage = drugs.filter((drug) => {
+    if (pageUrls.length <= 1) return true;
+    return drug.page_index === activePageIndex;
+  });
+
+  function updateDrugField(
+    id: string,
+    updater: (current: ExtractedDrug) => ExtractedDrug,
+  ) {
+    onClearErrors();
+    setDrugs((prev) => prev.map((d) => (d.id === id ? updater(d) : d)));
+  }
+
+  function toggleConfirmDrug(id: string) {
+    onClearErrors();
+    const nowTime = new Date().toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    setDrugs((prev) =>
+      prev.map((d) => {
+        if (d.id !== id) return d;
+        const nextVerified = !d.verified_by_human;
+        setConfirmedAtMap((times) => {
+          const copy = { ...times };
+          if (nextVerified) {
+            copy[id] = nowTime;
+          } else {
+            delete copy[id];
+          }
+          return copy;
+        });
+        return {
+          ...d,
+          verified_by_human: nextVerified,
+        };
+      }),
+    );
+  }
+
+  function confirmAllReady() {
+    onClearErrors();
+    const nowTime = new Date().toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    const newTimes: Record<string, string> = { ...confirmedAtMap };
+    setDrugs((prev) =>
+      prev.map((d) => {
+        if (!d.verified_by_human) {
+          newTimes[d.id] = nowTime;
+        }
+        return { ...d, verified_by_human: true };
+      }),
+    );
+    setConfirmedAtMap(newTimes);
+  }
+
+  function focusDrugFromBox(drug: ExtractedDrug) {
+    setActiveDrugId(drug.id);
+    const el = cardRefs.current.get(drug.id);
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }
+
+  function focusDrugFromCard(drug: ExtractedDrug) {
+    setActiveDrugId(drug.id);
+    if (pageUrls.length > 1 && drug.page_index !== activePageIndex) {
+      setActivePageIndex(drug.page_index);
+    }
+  }
+
+  function handleZoomDelta(delta: number) {
+    setZoom((prev) => {
+      const next = Math.max(0.75, Math.min(3.0, Number((prev + delta).toFixed(2))));
+      if (next <= 1) {
+        setPan({ x: 0, y: 0 });
+      }
+      return next;
+    });
+  }
+
+  function handleWheel(event: WheelEvent<HTMLDivElement>) {
+    if (!event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    handleZoomDelta(event.deltaY < 0 ? 0.2 : -0.2);
+  }
+
+  function handleMouseDown(event: ReactMouseEvent<HTMLDivElement>) {
+    if (zoom <= 1) return;
+    setIsDragging(true);
+    dragStartRef.current = {
+      x: event.clientX,
+      y: event.clientY,
+      panX: pan.x,
+      panY: pan.y,
+    };
+  }
+
+  function handleMouseMove(event: ReactMouseEvent<HTMLDivElement>) {
+    if (!isDragging) return;
+    setPan({
+      x: dragStartRef.current.panX + (event.clientX - dragStartRef.current.x),
+      y: dragStartRef.current.panY + (event.clientY - dragStartRef.current.y),
+    });
+  }
+
+  function stopDrag() {
+    setIsDragging(false);
+  }
+
+  const dedup = session.dedup_summary;
+
+  return (
+    <section className="rx-fade-in mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      {/* Header row */}
+      <div className="mb-5 flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-[0.75rem] font-semibold uppercase tracking-wider text-teal-dark">
+            Step 2: Human-in-the-loop verification
+          </p>
+          <h1 className="mt-1 text-[1.5rem] font-semibold tracking-[-0.025em] text-ink sm:text-[1.75rem]">
+            Audit Room
+          </h1>
+          <p className="text-muted-accessible mt-1 text-[0.88rem] text-ink-muted">
+            Match each highlighted bounding box to its medication card. Confirm every amber row before safety analysis unlocks.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            data-testid="hitl-gate-counter"
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[0.8rem] font-semibold tabular-nums ${
+              gateLocked
+                ? "border-amber-border bg-amber-fill text-amber"
+                : "border-teal/30 bg-teal-tint text-teal-dark"
+            }`}
+          >
+            {gateLocked ? (
+              <>
+                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {totalBlockedCount} flagged{" "}
+                  {totalBlockedCount === 1 ? "item" : "items"} unconfirmed
+                </span>
+              </>
+            ) : (
+              <>
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Safety gate unlocked</span>
+              </>
+            )}
+          </span>
+        </div>
+      </div>
+
+      {/* INV-06 Deduplication banner */}
+      {dedup.duplicates_merged > 0 && (
+        <div
+          data-testid="dedup-summary-banner"
+          className="mb-5 flex items-start gap-3 rounded-xl border border-teal/25 bg-teal-tint/60 px-4 py-3 text-[0.85rem] text-ink"
+        >
+          <GitMerge className="mt-0.5 h-4 w-4 shrink-0 text-teal-dark" aria-hidden="true" />
+          <div>
+            <span className="font-semibold text-teal-dark">
+              Multi-page deduplication applied:
+            </span>{" "}
+            Merged {dedup.duplicates_merged} duplicate{" "}
+            {dedup.duplicates_merged === 1 ? "entry" : "entries"} across{" "}
+            {dedup.pages_processed} {dedup.pages_processed === 1 ? "page" : "pages"}{" "}
+            ({dedup.raw_items_found} raw lines found).
+          </div>
+        </div>
+      )}
+
+      {/* Server 409 HITL gate alert */}
+      {hitlError !== null && (
+        <div
+          role="alert"
+          data-testid="hitl-server-error"
+          className="mb-5 flex items-start gap-3 rounded-xl border border-amber-border bg-amber-fill px-4 py-3 text-[0.88rem] text-ink"
+        >
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber" aria-hidden="true" />
+          <div>
+            <p className="font-semibold">{hitlError.detail}</p>
+            <p className="mt-1 text-[0.8rem] text-ink-muted">
+              Unconfirmed IDs: {hitlError.unconfirmed_item_ids.join(", ")}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {actionError !== null && (
+        <div
+          role="alert"
+          className="mb-5 rounded-xl border border-crimson-border/50 bg-crimson-fill px-4 py-3 text-[0.88rem] text-crimson"
+        >
+          {actionError}
+        </div>
+      )}
+
+      {/* Split-screen workspace */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* LEFT: Image viewer + aligned SVG bounding boxes */}
+        <div className="flex flex-col gap-4 lg:col-span-6 xl:col-span-7">
+          <div className="overflow-hidden rounded-2xl border border-border bg-canvas">
+            {/* Viewer toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface px-4 py-2.5">
+              <div className="flex items-center gap-1.5 overflow-x-auto">
+                {pageUrls.length > 0 ? (
+                  pageUrls.map((url, idx) => (
+                    <button
+                      key={`${url}-${idx}`}
+                      type="button"
+                      onClick={() => {
+                        setActivePageIndex(idx);
+                        setZoom(1);
+                        setPan({ x: 0, y: 0 });
+                      }}
+                      className={`rounded-md px-2.5 py-1 text-[0.78rem] font-medium transition-colors ${
+                        activePageIndex === idx
+                          ? "bg-canvas text-ink ring-1 ring-border-strong"
+                          : "text-ink-muted hover:text-ink"
+                      }`}
+                    >
+                      Page {idx + 1}
+                    </button>
+                  ))
+                ) : (
+                  <span className="text-[0.8rem] font-medium text-ink-subtle">
+                    Source image
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => handleZoomDelta(-0.25)}
+                  aria-label="Zoom out"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-canvas text-ink hover:bg-surface-muted"
+                >
+                  <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+                <span className="min-w-[3.2rem] text-center text-[0.78rem] font-semibold tabular-nums text-ink">
+                  {Math.round(zoom * 100)}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleZoomDelta(0.25)}
+                  aria-label="Zoom in"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-canvas text-ink hover:bg-surface-muted"
+                >
+                  <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setZoom(1);
+                    setPan({ x: 0, y: 0 });
+                  }}
+                  aria-label="Reset zoom"
+                  className="ml-1 inline-flex h-8 items-center gap-1 rounded-md border border-border bg-canvas px-2 text-[0.75rem] font-medium text-ink-muted hover:bg-surface-muted hover:text-ink"
+                >
+                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                  <span>Reset</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Canvas with exact-fit SVG overlay */}
+            <div
+              onWheel={handleWheel}
+              onMouseDown={handleMouseDown}
+              onMouseMove={handleMouseMove}
+              onMouseUp={stopDrag}
+              onMouseLeave={stopDrag}
+              className={`rx-canvas-grid relative flex min-h-[340px] items-center justify-center overflow-hidden p-4 ${
+                zoom > 1 ? (isDragging ? "cursor-grabbing" : "cursor-grab") : ""
+              }`}
+            >
+              {currentImageUrl !== null ? (
+                <div
+                  className="relative inline-block max-w-full select-none transition-transform duration-150 ease-out"
+                  style={{
+                    transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                    transformOrigin: "center center",
+                  }}
+                >
+                  <img
+                    src={resolveAssetUrl(currentImageUrl)}
+                    alt={`Prescription page ${activePageIndex + 1}`}
+                    draggable={false}
+                    className="block max-h-[620px] w-auto max-w-full rounded-lg border border-border-strong bg-canvas"
+                  />
+                  {/* Aligned SVG bounding box overlay: preserveAspectRatio="none" fits rendered image bounds 1:1 */}
+                  <svg
+                    viewBox="0 0 1000 1000"
+                    preserveAspectRatio="none"
+                    className="pointer-events-none absolute inset-0 h-full w-full"
+                    aria-label="Extracted medication bounding boxes"
+                    data-testid="bbox-svg-overlay"
+                  >
+                    {drugsOnCurrentPage.map((drug, idx) => {
+                      const rect = boxToSvgRect(drug.box_2d);
+                      const needsReview =
+                        drugRequiresHitlReview(drug) && !drug.verified_by_human;
+                      const isServerFlagged =
+                        serverBlockedIds.has(drug.id) && !drug.verified_by_human;
+                      const isSelected =
+                        activeDrugId === drug.id || hoveredDrugId === drug.id;
+                      const strokeColor =
+                        needsReview || isServerFlagged ? "#D97706" : "#0D9488";
+                      const fillColor =
+                        needsReview || isServerFlagged ? "#FEF3C7" : "#CCFBF1";
+
+                      return (
+                        <g
+                          key={drug.id}
+                          className="pointer-events-auto cursor-pointer"
+                          data-testid={`bbox-rect-${drug.id}`}
+                          role="button"
+                          tabIndex={0}
+                          aria-label={`Inspect ${drug.brand_name} bounding box`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            focusDrugFromBox(drug);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              focusDrugFromBox(drug);
+                            }
+                          }}
+                          onMouseEnter={() => setHoveredDrugId(drug.id)}
+                          onMouseLeave={() => setHoveredDrugId(null)}
+                        >
+                          <rect
+                            x={rect.x}
+                            y={rect.y}
+                            width={rect.width}
+                            height={rect.height}
+                            rx={8}
+                            fill={fillColor}
+                            fillOpacity={isSelected ? 0.28 : 0.12}
+                            stroke={strokeColor}
+                            strokeWidth={isSelected ? 3.5 : 2}
+                            vectorEffect="non-scaling-stroke"
+                            className={
+                              needsReview || isServerFlagged ? "rx-bbox-pulse" : ""
+                            }
+                          />
+                          <title>
+                            {idx + 1}. {drug.brand_name} ({formatConfidencePercent(drug.confidence)})
+                          </title>
+                        </g>
+                      );
+                    })}
+                  </svg>
+
+                  {/* Crisp HTML pill badges pinned to box top-left so typography never distorts with SVG aspect scaling */}
+                  {drugsOnCurrentPage.map((drug, idx) => {
+                    const rect = boxToSvgRect(drug.box_2d);
+                    const needsReview =
+                      drugRequiresHitlReview(drug) && !drug.verified_by_human;
+                    const isSelected =
+                      activeDrugId === drug.id || hoveredDrugId === drug.id;
+                    return (
+                      <button
+                        key={`badge-${drug.id}`}
+                        type="button"
+                        onClick={() => focusDrugFromBox(drug)}
+                        onMouseEnter={() => setHoveredDrugId(drug.id)}
+                        onMouseLeave={() => setHoveredDrugId(null)}
+                        style={{
+                          top: `${rect.y / 10}%`,
+                          left: `${rect.x / 10}%`,
+                          transform: "translate(-4px, -55%)",
+                        }}
+                        className={`absolute flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[0.65rem] font-bold tabular-nums text-canvas transition-transform ${
+                          needsReview ? "bg-amber" : "bg-teal"
+                        } ${isSelected ? "scale-110 ring-2 ring-canvas" : ""}`}
+                        aria-hidden="true"
+                      >
+                        {idx + 1}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-[0.88rem] text-ink-subtle">
+                  No source prescription image attached.
+                </p>
+              )}
+            </div>
+
+            {/* Color legend */}
+            <div className="flex flex-wrap items-center gap-4 border-t border-border bg-surface px-4 py-2.5 text-[0.78rem] text-ink-muted">
+              <span className="inline-flex items-center gap-2">
+                <span className="h-3 w-3 rounded-sm border-2 border-teal bg-teal-soft/60" />
+                High confidence or confirmed
+              </span>
+              <span className="inline-flex items-center gap-2">
+                <span className="h-3 w-3 rounded-sm border-2 border-amber bg-amber-fill" />
+                Needs human review (&lt;85% or missing field)
+              </span>
+            </div>
+          </div>
+
+          {/* Blister strip attachment card */}
+          <div className="rounded-2xl border border-border bg-canvas p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-surface text-ink">
+                  <Pill className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div>
+                  <h2 className="text-[0.9rem] font-semibold text-ink">
+                    Physical blister strips ({session.strip_items.length})
+                  </h2>
+                  <p className="text-[0.76rem] text-ink-subtle">
+                    Attach strip photos to verify dispensed strength before finalizing.
+                  </p>
+                </div>
+              </div>
+              <div>
+                <button
+                  type="button"
+                  disabled={isUploadingStrips}
+                  onClick={() => stripInputRef.current?.click()}
+                  data-testid="audit-upload-strip-btn"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 py-1.5 text-[0.8rem] font-medium text-ink transition-colors hover:bg-surface-muted disabled:opacity-50"
+                >
+                  <Upload className="h-3.5 w-3.5 text-teal" aria-hidden="true" />
+                  <span>
+                    {isUploadingStrips ? "Uploading..." : "Add blister strip"}
+                  </span>
+                </button>
+                <input
+                  ref={stripInputRef}
+                  type="file"
+                  multiple
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={(e) => {
+                    const list = e.target.files;
+                    if (list && list.length > 0) {
+                      onUploadStrips(Array.from(list));
+                    }
+                    e.target.value = "";
+                  }}
+                />
+              </div>
+            </div>
+
+            {session.strip_image_urls.length > 0 && (
+              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {session.strip_image_urls.map((url, idx) => (
+                  <div
+                    key={`${url}-${idx}`}
+                    className="overflow-hidden rounded-lg border border-border bg-surface"
+                  >
+                    <img
+                      src={resolveAssetUrl(url)}
+                      alt={`Blister strip ${idx + 1}`}
+                      className="h-24 w-full object-contain p-1"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {session.strip_items.length > 0 && (
+              <ul className="mt-3 flex flex-wrap gap-2">
+                {session.strip_items.map((strip) => (
+                  <li
+                    key={strip.id}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-[0.78rem] font-medium text-ink"
+                  >
+                    <span>{strip.brand_name}</span>
+                    {strip.strength_label && (
+                      <span className="tabular-nums text-ink-subtle">
+                        {strip.strength_label}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+
+        {/* RIGHT: Editable medication cards */}
+        <div className="flex flex-col gap-3 lg:col-span-6 xl:col-span-5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[1rem] font-semibold text-ink">
+              Extracted medications ({drugs.length})
+            </h2>
+            {drugs.some((d) => !d.verified_by_human) && (
+              <button
+                type="button"
+                onClick={confirmAllReady}
+                className="text-[0.78rem] font-semibold text-teal-dark hover:underline"
+              >
+                Mark all confirmed
+              </button>
+            )}
+          </div>
+
+          <div className="space-y-3">
+            {drugs.map((drug, idx) => {
+              const needsReview = drugRequiresHitlReview(drug);
+              const unconfirmedReview = needsReview && !drug.verified_by_human;
+              const isServerBlocked =
+                serverBlockedIds.has(drug.id) && !drug.verified_by_human;
+              const asNeeded = isAsNeededDrug(drug);
+              const isSelected =
+                activeDrugId === drug.id || hoveredDrugId === drug.id;
+              const confirmedTime = confirmedAtMap[drug.id];
+
+              return (
+                <div
+                  key={drug.id}
+                  ref={(node) => {
+                    if (node) {
+                      cardRefs.current.set(drug.id, node);
+                    } else {
+                      cardRefs.current.delete(drug.id);
+                    }
+                  }}
+                  data-testid={`drug-card-${drug.id}`}
+                  onClick={() => focusDrugFromCard(drug)}
+                  onMouseEnter={() => setHoveredDrugId(drug.id)}
+                  onMouseLeave={() => setHoveredDrugId(null)}
+                  className={`rounded-2xl border bg-canvas p-4 transition-colors ${
+                    unconfirmedReview || isServerBlocked
+                      ? isSelected
+                        ? "border-amber-border bg-amber-fill/35 ring-1 ring-amber-border"
+                        : "border-amber-border/80 bg-amber-fill/20"
+                      : isSelected
+                        ? "border-teal ring-1 ring-teal"
+                        : "border-border hover:border-border-strong"
+                  }`}
+                >
+                  {/* Card top bar */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-[0.72rem] font-bold tabular-nums text-canvas ${
+                          unconfirmedReview ? "bg-amber" : "bg-teal"
+                        }`}
+                      >
+                        {idx + 1}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[0.7rem] font-semibold tabular-nums ${
+                          drug.confidence < 0.85
+                            ? "bg-amber-fill text-amber"
+                            : "bg-teal-tint text-teal-dark"
+                        }`}
+                      >
+                        {formatConfidencePercent(drug.confidence)} confidence
+                      </span>
+                      {asNeeded && (
+                        <span
+                          data-testid={`as-needed-badge-${drug.id}`}
+                          className="inline-flex items-center gap-1 rounded-full bg-amber-fill px-2 py-0.5 text-[0.7rem] font-semibold text-amber"
+                        >
+                          <Clock className="h-3 w-3" aria-hidden="true" />
+                          As Needed / Confirm Timing
+                        </span>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleConfirmDrug(drug.id);
+                      }}
+                      data-testid={`confirm-drug-${drug.id}`}
+                      aria-pressed={drug.verified_by_human}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[0.78rem] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
+                        drug.verified_by_human
+                          ? "border-teal bg-teal text-canvas hover:bg-teal-dark"
+                          : unconfirmedReview
+                            ? "border-amber bg-amber text-canvas hover:bg-amber/90"
+                            : "border-border-strong bg-surface text-ink hover:border-teal hover:text-teal-dark"
+                      }`}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>
+                        {drug.verified_by_human ? "Confirmed" : "Confirm"}
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Review reasons & timestamp */}
+                  {unconfirmedReview && drug.review_reasons.length > 0 && (
+                    <div className="mt-2.5 flex items-start gap-2 rounded-lg bg-amber-fill px-3 py-2 text-[0.78rem] text-ink">
+                      <AlertTriangle
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber"
+                        aria-hidden="true"
+                      />
+                      <span>{drug.review_reasons.join(". ")}</span>
+                    </div>
+                  )}
+
+                  {drug.verified_by_human && (
+                    <p className="mt-2 text-[0.74rem] font-medium text-teal-dark">
+                      Verified by human reviewer
+                      {confirmedTime ? ` at ${confirmedTime}` : ""}
+                    </p>
+                  )}
+
+                  {/* Editable fields */}
+                  <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <label className="block sm:col-span-2">
+                      <span className="text-[0.72rem] font-semibold uppercase tracking-wide text-ink-subtle">
+                        Brand or medicine name
+                      </span>
+                      <input
+                        type="text"
+                        value={drug.brand_name}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateDrugField(drug.id, (cur) => ({
+                            ...cur,
+                            brand_name: val,
+                            verified_by_human: false,
+                          }));
+                        }}
+                        className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-[0.88rem] font-medium text-ink focus:border-teal focus:outline-none focus:ring-1 focus:ring-teal"
+                      />
+                    </label>
+
+                    <label className="block">
+                      <span className="text-[0.72rem] font-semibold uppercase tracking-wide text-ink-subtle">
+                        Strength
+                      </span>
+                      <input
+                        type="text"
+                        value={drug.dosage_strength ?? ""}
+                        placeholder="e.g., 500 mg"
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateDrugField(drug.id, (cur) => ({
+                            ...cur,
+                            dosage_strength: val,
+                            verified_by_human: false,
+                          }));
+                        }}
+                        className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-[0.85rem] tabular-nums text-ink focus:border-teal focus:outline-none focus:ring-1 focus:ring-teal"
+                      />
+                    </label>
+
+                    <label className="block">
+                      <span className="text-[0.72rem] font-semibold uppercase tracking-wide text-ink-subtle">
+                        Frequency
+                      </span>
+                      <input
+                        type="text"
+                        value={drug.frequency_raw ?? ""}
+                        placeholder="e.g., BD, TDS, 1-0-1, SOS"
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateDrugField(drug.id, (cur) =>
+                            applyFrequencyEdit(cur, val),
+                          );
+                        }}
+                        className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-[0.85rem] text-ink focus:border-teal focus:outline-none focus:ring-1 focus:ring-teal"
+                      />
+                    </label>
+
+                    <label className="block">
+                      <span className="text-[0.72rem] font-semibold uppercase tracking-wide text-ink-subtle">
+                        Food timing
+                      </span>
+                      <select
+                        value={drug.schedule.food_relation}
+                        onChange={(e) => {
+                          const selected = FOOD_OPTIONS.find(
+                            (opt) => opt.value === e.target.value,
+                          )?.value;
+                          if (!selected) return;
+                          updateDrugField(drug.id, (cur) => ({
+                            ...cur,
+                            verified_by_human: false,
+                            schedule: {
+                              ...cur.schedule,
+                              food_relation: selected,
+                            },
+                          }));
+                        }}
+                        className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-[0.85rem] text-ink focus:border-teal focus:outline-none focus:ring-1 focus:ring-teal"
+                      >
+                        {FOOD_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="block">
+                      <span className="text-[0.72rem] font-semibold uppercase tracking-wide text-ink-subtle">
+                        Duration (days)
+                      </span>
+                      <input
+                        type="number"
+                        min={1}
+                        value={drug.duration_days ?? ""}
+                        placeholder="Optional"
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          const parsed = raw === "" ? null : Number(raw);
+                          updateDrugField(drug.id, (cur) => ({
+                            ...cur,
+                            duration_days:
+                              parsed !== null && Number.isFinite(parsed) && parsed > 0
+                                ? Math.round(parsed)
+                                : null,
+                            verified_by_human: false,
+                          }));
+                        }}
+                        className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-[0.85rem] tabular-nums text-ink focus:border-teal focus:outline-none focus:ring-1 focus:ring-teal"
+                      />
+                    </label>
+                  </div>
+
+                  {/* Quick schedule summary footer */}
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-[0.76rem] text-ink-subtle">
+                    <span className="tabular-nums">
+                      {asNeeded
+                        ? "As needed / confirm timing (0-0-0)"
+                        : `Schedule: ${drug.schedule.morning}-${drug.schedule.afternoon}-${drug.schedule.night} · ${formatFoodShort(drug.schedule.food_relation)}`}
+                    </span>
+                    {drug.generic_hint && (
+                      <span className="truncate font-medium text-ink-muted">
+                        Hint: {drug.generic_hint}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Non-overlapping Safety Gate Action Footer */}
+          <div className="mt-2 rounded-2xl border border-border-strong bg-surface p-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="text-[0.82rem]">
+                {gateLocked ? (
+                  <p className="font-semibold text-amber">
+                    Confirm {totalBlockedCount} amber{" "}
+                    {totalBlockedCount === 1 ? "row" : "rows"} to unlock safety verification.
+                  </p>
+                ) : (
+                  <p className="font-semibold text-teal-dark">
+                    All flagged rows verified. Ready for FDC, interaction, and strip analysis.
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="button"
+                disabled={gateLocked || isConfirming}
+                onClick={() => onConfirmSession(drugs)}
+                data-testid="confirm-and-check-safety"
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-teal px-5 py-2.5 text-[0.88rem] font-semibold text-canvas transition-colors hover:bg-teal-dark disabled:cursor-not-allowed disabled:bg-border-strong disabled:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+              >
+                <span>
+                  {isConfirming ? "Checking safety..." : "Confirm & Check Safety"}
+                </span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

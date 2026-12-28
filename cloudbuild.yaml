@@ -1,0 +1,77 @@
+# Cloud Build CI/CD pipeline for RxBridge AI (Artifact Registry + Cloud Run).
+#
+# Notes:
+# 1. For manual runs (`gcloud builds submit --config cloudbuild.yaml`), pass a
+#    tag value explicitly because SHORT_SHA is populated only by Git triggers:
+#    gcloud builds submit --config cloudbuild.yaml --substitutions=SHORT_SHA=manual --project=$PROJECT_ID .
+# 2. Ensure the Artifact Registry Docker repository (${_REPO}) exists in
+#    ${_REGION} before running this pipeline.
+# 3. To enable live Gemini 4 Vision, ADK Google Search, and Gemini Live voice,
+#    store GOOGLE_API_KEY in Secret Manager and add:
+#      --set-secrets=GOOGLE_API_KEY=${_GEMINI_SECRET}:latest
+#    to the deploy step args below, and grant the Cloud Run runtime service
+#    account roles/secretmanager.secretAccessor on that secret.
+# 4. To switch storage from SQLite + local disk to Cloud Firestore + GCS, add
+#    GOOGLE_CLOUD_PROJECT=$PROJECT_ID and GCS_BUCKET=${_GCS_BUCKET} via
+#    --set-env-vars on the deploy step.
+
+substitutions:
+  _REGION: asia-south1
+  _REPO: rxbridge
+  _SERVICE: rxbridge-ai
+  _GEMINI_SECRET: ""
+  _GCS_BUCKET: ""
+  _EPHEMERAL_TTL_SECONDS: "1800"
+  _GEMINI_MODEL: gemini-helium
+  _GEMINI_LIVE_MODEL: gemini-live-1
+
+steps:
+  - name: gcr.io/cloud-builders/docker
+    id: build-image
+    args:
+      - build
+      - --tag
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:$SHORT_SHA
+      - --tag
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:latest
+      - .
+
+  - name: gcr.io/cloud-builders/docker
+    id: push-sha-tag
+    args:
+      - push
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:$SHORT_SHA
+
+  - name: gcr.io/cloud-builders/docker
+    id: push-latest-tag
+    args:
+      - push
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:latest
+
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    id: deploy-cloud-run
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - ${_SERVICE}
+      - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:$SHORT_SHA
+      - --region=${_REGION}
+      - --project=$PROJECT_ID
+      - --platform=managed
+      - --port=8080
+      - --no-invoker-iam-check
+      - --quiet
+      - --set-env-vars=GEMINI_MODEL=${_GEMINI_MODEL},GEMINI_LIVE_MODEL=${_GEMINI_LIVE_MODEL},EPHEMERAL_TTL_SECONDS=${_EPHEMERAL_TTL_SECONDS},STATIC_DIR=/app/frontend/dist,DATA_DIR=/app/tmp_data
+      # Uncomment when Secret Manager secret is created (never hardcode API keys):
+      # - --set-secrets=GOOGLE_API_KEY=${_GEMINI_SECRET}:latest
+      # Uncomment to enable Firestore + GCS persistence instead of SQLite + local disk:
+      # - --set-env-vars=GOOGLE_CLOUD_PROJECT=$PROJECT_ID,GCS_BUCKET=${_GCS_BUCKET}
+
+images:
+  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:$SHORT_SHA
+  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:latest
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+  requestedVerifyOption: VERIFIED

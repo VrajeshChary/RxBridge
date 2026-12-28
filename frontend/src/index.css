@@ -1,0 +1,182 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: #ffffff;
+  --color-surface: #f8fafc;
+  --color-surface-muted: #f1f5f9;
+  --color-border: #e2e8f0;
+  --color-border-strong: #cbd5e1;
+  --color-ink: #0f172a;
+  --color-ink-muted: #475569;
+  --color-ink-subtle: #64748b;
+  --color-teal: #0d9488;
+  --color-teal-dark: #0f766e;
+  --color-teal-soft: #ccfbf1;
+  --color-teal-tint: #f0fdfa;
+  --color-amber: #d97706;
+  --color-amber-fill: #fef3c7;
+  --color-amber-border: #f59e0b;
+  --color-crimson: #dc2626;
+  --color-crimson-fill: #fee2e2;
+  --color-crimson-border: #ef4444;
+  --font-sans: Inter, "Noto Sans Telugu", "Noto Sans Devanagari", "Noto Sans Tamil", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+@layer base {
+  html {
+    font-size: 16px;
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    scroll-behavior: smooth;
+  }
+
+  html.large-text {
+    font-size: 19px;
+  }
+
+  html.large-text button,
+  html.large-text a,
+  html.large-text input,
+  html.large-text select,
+  html.large-text textarea,
+  html.large-text [role="button"] {
+    min-height: 44px;
+  }
+
+  html.large-text button,
+  html.large-text [role="button"] {
+    min-width: 44px;
+  }
+
+  html.large-text .text-muted-accessible {
+    color: #334155;
+  }
+
+  * {
+    border-color: var(--color-border);
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@keyframes rx-bbox-pulse {
+  0%, 100% {
+    stroke-opacity: 1;
+    fill-opacity: 0.16;
+  }
+  50% {
+    stroke-opacity: 0.55;
+    fill-opacity: 0.08;
+  }
+}
+
+.rx-bbox-pulse {
+  animation: rx-bbox-pulse 1.9s ease-in-out infinite;
+}
+
+@keyframes rx-orb-breathe {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.34;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 0.14;
+  }
+}
+
+@keyframes rx-orb-breathe-inner {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.07);
+    opacity: 0.25;
+  }
+}
+
+.rx-orb-ring-outer {
+  transform-origin: center;
+  animation: rx-orb-breathe 2.4s ease-in-out infinite;
+}
+
+.rx-orb-ring-inner {
+  transform-origin: center;
+  animation: rx-orb-breathe-inner 1.9s ease-in-out infinite;
+}
+
+@keyframes rx-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.rx-fade-in {
+  animation: rx-fade-in 0.22s ease-out both;
+}
+
+/* Subtle clinical dot grid for the prescription inspection canvas */
+.rx-canvas-grid {
+  background-color: #f8fafc;
+  background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rx-bbox-pulse,
+  .rx-orb-ring-outer,
+  .rx-orb-ring-inner,
+  .rx-fade-in {
+    animation: none;
+  }
+}
+
+@media print {
+  @page {
+    margin: 12mm;
+    size: A4 portrait;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-card {
+    break-inside: avoid;
+    border: 1px solid #cbd5e1 !important;
+    box-shadow: none !important;
+  }
+}
