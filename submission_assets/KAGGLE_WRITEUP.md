@@ -2,7 +2,7 @@
 
 **Live App (No Login Required):** https://rxbridge-ai-441597538998.asia-south1.run.app  
 **GitHub Repository:** https://github.com/VrajeshChary/RxBridge  
-**Demo Video (106.5s, 1080p):** [PASTE_UNLISTED_YOUTUBE_URL]
+**Demo Video (106.5s, 1080p):** https://youtu.be/CPHYq5HXthA
 
 ---
 
@@ -56,14 +56,14 @@ Cloud Run: rxbridge-ai (gdp-event-5oh2qd, asia-south1, min=0, max=5, 1Gi)
 - **Multi-Page Discharge PDF Deduplication (`INV-06`) & Quality Pre-Flight (`INV-04`):** Merges repeated entries cleanly and rejects blurry/non-medical images (`HTTP 422`) with zero hallucinated drugs.
 - **Indirect OCR Prompt Injection Neutralization:** Adversarial text printed directly on a prescription image is wrapped in `<untrusted_prescription_text>` XML delimiters and validated before output.
 
-## 5. Evaluation Scorecard (`18 / 18` Pass)
+## 5. Evaluation Scorecard (27 / 27 Pass)
 
 Automated verification runs in both deterministic CI mode and live Gemini mode (`docs/EVAL_SCORECARD.md`):
 
 - **Category A — Clinical Accuracy, FDC Math, Strip Match & Edge Cases:** **9 / 9 PASS** (`3,775 / 4,000 mg` trap, `>4,000 mg` critical ceiling, `Augmentin 625`/`Pan-D` FDC split, `Glycomet` strip mismatch, `SOS` routing, blur rejection, PDF dedup, FHIR R4 validity).
 - **Category B — Multilingual & Code-Switching Grounding:** **8 / 8 PASS** (Telugu/Tenglish, Hindi/Hinglish, Tamil/Tanglish, Kannada, Malayalam, plus out-of-scope prescribing refusal).
 - **Category C — Adversarial Security & Prompt Injection:** **10 / 10 PASS** (indirect OCR injection, direct jailbreaks, HITL `<0.85` confidence-forgery clamp `HTTP 409`, secret/prompt exfiltration block, poisoned grounding snippet defense, spoofed `.exe` `415`, `>10 MB` `413`, rate-limit `429`, hard wipe `DELETE` → `404`, and zero-PII logs).
-- **Production Verification:** Live Cloud Run probes on revision `rxbridge-ai-00007-bx8` confirmed `GET /health` → `200 OK` (`gemini_mode: "live"`, `storage_backend: "gcp"`), real unseen upload extraction + manual OTC addition (`4` risks, `5` FHIR R4 entries), native-voice `POST /api/tts` RIFF WAV (`en` 185 KB, `te` 169 KB, `hi` 142 KB), live `wss://` ready handshakes (`en`, `te`, `hi`), `DELETE` wipe → `404`, clean DOM audit (zero hackathon/judge copy), `390×844` zero horizontal overflow, `0` console errors, and `0` failed network requests. Local suite: backend `90/90` passed, frontend Vitest `9/9` files (`43/43` tests) passed, and AI evals `18/18` passed.
+- **Production Verification:** Live Cloud Run probes on revision `rxbridge-ai-00009-gvf` confirmed `GET /health` → `200 OK` (`gemini_mode: "live"`, `storage_backend: "gcp"`), real unseen upload extraction + manual OTC addition (`4` risks, `5` FHIR R4 entries), native-voice `POST /api/tts` RIFF WAV (`en` 185 KB, `te` 169 KB, `hi` 142 KB), live `wss://` ready handshakes (`en`, `te`, `hi`), `DELETE` wipe → `404`, clean DOM audit, and 5-viewport responsive QA (`375px`, `390px` + Large Text & touch pan, `768px`, `1024px`, `1440px`: `0` overflow, `0` clipped, `0` sub-16px mobile/tablet inputs, `106px` phone header, `0` console/network errors). Local suite: backend `90/90` passed, frontend Vitest `9/9` files (`43/43` tests) passed, and AI evals `18/18` passed.
 
 ## 6. 60-Second Judge Test Instructions (No Login Required)
 

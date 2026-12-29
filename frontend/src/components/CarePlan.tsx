@@ -48,6 +48,20 @@ export interface CarePlanProps {
   onOpenVoiceGuide: () => void;
 }
 
+function formatCitationDisplay(
+  source: string,
+  title: string,
+): { label: string; fullTitle: string } {
+  const fullTitle = `${source}: ${title}`;
+  if (
+    source.includes("Deterministic FDC Engine") ||
+    title.includes("Deterministic FDC Engine")
+  ) {
+    return { label: "NLEM 2022 FDC Engine", fullTitle };
+  }
+  return { label: fullTitle, fullTitle };
+}
+
 function FoodBadgeIcon({ relation }: { relation: FoodRelation }) {
   if (relation === "before_food") {
     return (
@@ -281,39 +295,44 @@ function RiskAlertCard({
         <span className="text-[0.72rem] font-semibold uppercase tracking-wide text-ink-subtle">
           Sources:
         </span>
-        {flag.citations.map((citation, idx) =>
-          isValidExternalUrl(citation.url) ? (
+        {flag.citations.map((citation, idx) => {
+          const { label, fullTitle } = formatCitationDisplay(
+            citation.source,
+            citation.title,
+          );
+          return isValidExternalUrl(citation.url) ? (
             <a
               key={`${citation.title}-${idx}`}
               href={citation.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 rounded-full border border-border-strong bg-canvas px-2.5 py-0.5 text-[0.74rem] font-medium text-ink hover:border-teal hover:text-teal-dark"
+              title={fullTitle}
+              className="inline-flex max-w-full items-center gap-1 break-words rounded-xl border border-border-strong bg-canvas px-2.5 py-1 text-[0.74rem] font-medium text-ink hover:border-teal hover:text-teal-dark"
             >
-              <span>
-                {citation.source}: {citation.title}
-              </span>
-              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              <span className="min-w-0 break-words">{label}</span>
+              <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
             </a>
           ) : (
             <span
               key={`${citation.title}-${idx}`}
-              className="inline-flex items-center rounded-full border border-border-strong bg-canvas px-2.5 py-0.5 text-[0.74rem] font-medium text-ink"
+              title={fullTitle}
+              className="inline-flex max-w-full items-center break-words rounded-xl border border-border-strong bg-canvas px-2.5 py-1 text-[0.74rem] font-medium text-ink"
             >
-              {citation.source}: {citation.title}
+              {label}
             </span>
-          ),
-        )}
+          );
+        })}
         {searchLinks.map((link) => (
           <a
             key={link.url}
             href={link.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded-full border border-teal/30 bg-teal-tint px-2.5 py-0.5 text-[0.74rem] font-medium text-teal-dark hover:underline"
+            title={link.label}
+            className="inline-flex max-w-full items-center gap-1 break-words rounded-xl border border-teal/30 bg-teal-tint px-2.5 py-1 text-[0.74rem] font-medium text-teal-dark hover:underline"
           >
-            <span>{link.label}</span>
-            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            <span className="min-w-0 break-words">{link.label}</span>
+            <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
           </a>
         ))}
 
@@ -323,7 +342,7 @@ function RiskAlertCard({
             aria-expanded={expanded}
             onClick={() => setExpanded((prev) => !prev)}
             data-testid={`dose-math-toggle-${flag.id}`}
-            className="no-print ml-auto inline-flex items-center gap-1 rounded-lg border border-border-strong bg-canvas px-2.5 py-1 text-[0.74rem] font-semibold text-ink transition-colors hover:border-teal hover:text-teal-dark"
+            className="no-print inline-flex min-h-[42px] w-full items-center justify-center gap-1 rounded-lg border border-border-strong bg-canvas px-3 py-2 text-[0.74rem] font-semibold text-ink transition-colors hover:border-teal hover:text-teal-dark sm:ml-auto sm:w-auto sm:py-1"
           >
             <span>{expanded ? "Hide dose math" : "View dose math"}</span>
             {expanded ? (
@@ -421,39 +440,44 @@ function RiskAlertCard({
               <span className="font-semibold uppercase tracking-wide text-ink-subtle">
                 References:
               </span>
-              {flag.citations.map((citation, idx) =>
-                isValidExternalUrl(citation.url) ? (
+              {flag.citations.map((citation, idx) => {
+                const { label, fullTitle } = formatCitationDisplay(
+                  citation.source,
+                  citation.title,
+                );
+                return isValidExternalUrl(citation.url) ? (
                   <a
                     key={`drawer-cite-${citation.title}-${idx}`}
                     href={citation.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 font-medium text-teal-dark hover:underline"
+                    title={fullTitle}
+                    className="inline-flex max-w-full items-center gap-1 break-words rounded-lg font-medium text-teal-dark hover:underline"
                   >
-                    <span>
-                      {citation.source}: {citation.title}
-                    </span>
-                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    <span className="min-w-0 break-words">{label}</span>
+                    <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                   </a>
                 ) : (
                   <span
                     key={`drawer-cite-${citation.title}-${idx}`}
-                    className="font-medium text-ink-muted"
+                    title={fullTitle}
+                    className="max-w-full break-words rounded-lg font-medium text-ink-muted"
                   >
-                    {citation.source}: {citation.title}
+                    {label}
                   </span>
-                ),
-              )}
+                );
+              })}
               {searchLinks.map((link) => (
                 <a
                   key={`drawer-search-${link.url}`}
                   href={link.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 font-medium text-teal-dark hover:underline"
+                  title={link.label}
+                  className="inline-flex max-w-full items-center gap-1 break-words rounded-lg font-medium text-teal-dark hover:underline"
                 >
-                  <span>{link.label}</span>
-                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  <span className="min-w-0 break-words">{link.label}</span>
+                  <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                 </a>
               ))}
             </div>
@@ -652,21 +676,21 @@ export function CarePlan({
           </p>
         </div>
 
-        <div className="no-print flex flex-wrap items-center gap-2">
+        <div className="no-print grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
           <button
             type="button"
             onClick={() => void handleCopySummary()}
             data-testid="copy-summary-btn"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border-strong bg-canvas px-3.5 py-2 text-[0.82rem] font-medium text-ink transition-colors hover:bg-surface"
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-border-strong bg-canvas px-2.5 py-2 text-center text-[0.82rem] font-medium leading-tight text-ink transition-colors hover:bg-surface sm:px-3.5"
           >
             {summaryCopied ? (
               <>
-                <Check className="h-4 w-4 text-teal" aria-hidden="true" />
+                <Check className="h-4 w-4 shrink-0 text-teal" aria-hidden="true" />
                 <span>Copied</span>
               </>
             ) : (
               <>
-                <Copy className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+                <Copy className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
                 <span>Copy Caregiver Summary</span>
               </>
             )}
@@ -674,9 +698,9 @@ export function CarePlan({
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border-strong bg-canvas px-3.5 py-2 text-[0.82rem] font-medium text-ink transition-colors hover:bg-surface"
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-border-strong bg-canvas px-2.5 py-2 text-center text-[0.82rem] font-medium leading-tight text-ink transition-colors hover:bg-surface sm:px-3.5"
           >
-            <Printer className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+            <Printer className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
             <span>Print Summary</span>
           </button>
           <button
@@ -684,9 +708,9 @@ export function CarePlan({
             disabled={isExportingFhir}
             onClick={handleFhirClick}
             data-testid="export-fhir-btn"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-teal bg-teal-tint px-3.5 py-2 text-[0.82rem] font-semibold text-teal-dark transition-colors hover:bg-teal hover:text-canvas disabled:opacity-50"
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-teal bg-teal-tint px-2.5 py-2 text-center text-[0.82rem] font-semibold leading-tight text-teal-dark transition-colors hover:bg-teal hover:text-canvas disabled:opacity-50 sm:px-3.5"
           >
-            <FileCode2 className="h-4 w-4" aria-hidden="true" />
+            <FileCode2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>
               {isExportingFhir ? "Generating FHIR..." : "Download ABDM FHIR R4"}
             </span>
@@ -695,10 +719,10 @@ export function CarePlan({
             type="button"
             onClick={onOpenVoiceGuide}
             data-testid="open-voice-guide-btn"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-teal px-4 py-2 text-[0.85rem] font-semibold text-canvas transition-colors hover:bg-teal-dark"
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-teal px-2.5 py-2 text-center text-[0.85rem] font-semibold leading-tight text-canvas transition-colors hover:bg-teal-dark sm:px-4"
           >
             <span>Open Voice Guide</span>
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -895,7 +919,7 @@ export function CarePlan({
           </span>
         </div>
 
-        <div className="print-grid-compact grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div className="print-grid-compact grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <TimelineSlot
             title="Morning"
             subtitle="After waking / breakfast"
@@ -1044,9 +1068,9 @@ export function CarePlan({
           aria-modal="true"
           aria-label="ABDM FHIR R4 Bundle preview"
           data-testid="fhir-preview-modal"
-          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 backdrop-blur-xs"
+          className="no-print fixed inset-0 z-50 flex items-end justify-center bg-ink/50 p-0 backdrop-blur-xs sm:items-center sm:p-4"
         >
-          <div className="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-border-strong bg-canvas">
+          <div className="flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-border-strong bg-canvas pb-[env(safe-area-inset-bottom)] sm:max-w-3xl sm:rounded-2xl">
             <div className="flex items-center justify-between border-b border-border px-5 py-4">
               <div>
                 <h2 className="text-[1.05rem] font-semibold text-ink">
@@ -1062,7 +1086,7 @@ export function CarePlan({
                 type="button"
                 onClick={() => setFhirBundle(null)}
                 aria-label="Close FHIR preview"
-                className="rounded-lg p-2 text-ink-muted hover:bg-surface hover:text-ink"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 text-ink-muted hover:bg-surface hover:text-ink"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -1084,7 +1108,7 @@ export function CarePlan({
                 <button
                   type="button"
                   onClick={() => setFhirBundle(null)}
-                  className="rounded-lg border border-border px-3.5 py-2 text-[0.82rem] font-medium text-ink hover:bg-surface"
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-border px-4 py-2 text-[0.82rem] font-medium text-ink hover:bg-surface"
                 >
                   Close
                 </button>
@@ -1092,7 +1116,7 @@ export function CarePlan({
                   type="button"
                   onClick={() => downloadFhirJson(fhirBundle)}
                   data-testid="fhir-download-confirm"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-teal px-4 py-2 text-[0.85rem] font-semibold text-canvas hover:bg-teal-dark"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-teal px-4 py-2 text-[0.85rem] font-semibold text-canvas hover:bg-teal-dark"
                 >
                   <Download className="h-4 w-4" aria-hidden="true" />
                   <span>Download JSON</span>

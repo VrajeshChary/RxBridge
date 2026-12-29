@@ -284,22 +284,22 @@ export function UploadPanel({
               </p>
             </div>
 
-            <div className="mt-5 flex flex-wrap gap-2.5">
+            <div className="mt-5 grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap">
               <button
                 type="button"
                 onClick={() => rxInputRef.current?.click()}
-                className="inline-flex items-center gap-2 rounded-lg border border-border-strong bg-surface px-4 py-2.5 text-[0.85rem] font-medium text-ink transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-border-strong bg-surface px-2.5 py-2.5 text-[0.85rem] font-medium text-ink transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal sm:gap-2 sm:px-4"
               >
-                <Upload className="h-4 w-4 text-teal" aria-hidden="true" />
-                <span>Choose files</span>
+                <Upload className="h-4 w-4 shrink-0 text-teal" aria-hidden="true" />
+                <span className="whitespace-nowrap">Choose files</span>
               </button>
               <button
                 type="button"
                 onClick={() => rxCameraRef.current?.click()}
-                className="inline-flex items-center gap-2 rounded-lg border border-border bg-canvas px-4 py-2.5 text-[0.85rem] font-medium text-ink transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-border bg-canvas px-2.5 py-2.5 text-[0.85rem] font-medium text-ink transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal sm:gap-2 sm:px-4"
               >
-                <Camera className="h-4 w-4 text-ink-muted" aria-hidden="true" />
-                <span>Capture photo</span>
+                <Camera className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
+                <span className="whitespace-nowrap">Capture photo</span>
               </button>
               <input
                 ref={rxInputRef}
@@ -406,7 +406,7 @@ export function UploadPanel({
               <button
                 type="button"
                 onClick={() => stripInputRef.current?.click()}
-                className="inline-flex items-center gap-2 rounded-lg border border-border-strong bg-surface px-4 py-2.5 text-[0.85rem] font-medium text-ink transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-border-strong bg-surface px-4 py-2.5 text-[0.85rem] font-medium text-ink transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal sm:w-auto"
               >
                 <Upload className="h-4 w-4 text-teal" aria-hidden="true" />
                 <span>Add strip photos</span>
@@ -509,7 +509,7 @@ export function UploadPanel({
           disabled={rxFiles.length === 0 || isExtracting || isPreparing}
           onClick={handleSubmit}
           data-testid="extract-submit-btn"
-          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-teal px-5 py-2.5 text-[0.9rem] font-semibold text-canvas transition-colors hover:bg-teal-dark disabled:cursor-not-allowed disabled:bg-border-strong disabled:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+          className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-teal px-5 py-2.5 text-[0.9rem] font-semibold text-canvas transition-colors hover:bg-teal-dark disabled:cursor-not-allowed disabled:bg-border-strong disabled:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal sm:w-auto"
         >
           <span>
             {isPreparing
@@ -540,7 +540,7 @@ export function UploadPanel({
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {demoCards.map((card) => {
             const isBusy = isLoadingScenario === card.id;
 

@@ -57,6 +57,15 @@ interface GuideMessage {
 
 const LANGUAGES: readonly LanguageCode[] = ["en", "te", "hi", "ta", "kn", "ml"];
 
+const SHORT_PLACEHOLDERS: Record<LanguageCode, string> = {
+  en: "Ask about your medicines...",
+  te: "Telugu lo adagandi...",
+  hi: "Hindi mein poochhein...",
+  ta: "Tamil-il kelungal...",
+  kn: "Kannada alli keli...",
+  ml: "Malayalam-il chodikku...",
+};
+
 function createId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -537,9 +546,9 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
   const isOrbActive = connState === "live" || connState === "speaking" || isSpeakingTts;
 
   return (
-    <section className="rx-fade-in mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+    <section className="rx-fade-in mx-auto max-w-7xl px-4 pt-6 pb-[env(safe-area-inset-bottom)] sm:px-6 lg:px-8">
       {/* Header + Language pills */}
-      <div className="mb-6 flex flex-col gap-4 border-b border-border pb-4 lg:flex-row lg:items-end lg:justify-between">
+      <div className="mb-5 flex flex-col gap-4 border-b border-border pb-4 lg:mb-6 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="text-[1.5rem] font-semibold tracking-[-0.025em] text-ink sm:text-[1.85rem]">
             Voice Guide
@@ -564,7 +573,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                 onClick={() => switchLanguage(code)}
                 data-testid={`lang-pill-${code}`}
                 aria-pressed={active}
-                className={`rounded-full border px-3.5 py-1.5 text-[0.85rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
+                className={`inline-flex min-h-[40px] items-center justify-center rounded-full border px-3.5 py-1.5 text-[0.85rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
                   active
                     ? "border-teal bg-teal text-canvas"
                     : "border-border bg-canvas text-ink hover:bg-surface"
@@ -577,10 +586,11 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* LEFT: Minimalist flat Waveform Orb + Live Mic controls */}
-        <div className="flex flex-col items-center justify-between rounded-2xl border border-border bg-surface p-6 lg:col-span-5">
-          <div className="w-full text-center">
+      <div className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-6">
+        {/* LEFT: Compact horizontal bar on < lg; full concentric Waveform Orb card on lg+ */}
+        <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2.5 rounded-2xl border border-border bg-surface p-4 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 lg:col-span-5 lg:flex-col lg:flex-nowrap lg:items-center lg:justify-between lg:gap-0 lg:p-6">
+          {/* Status badge: beside orb on < lg, top centered on lg+ */}
+          <div className="col-start-2 row-start-1 flex flex-wrap items-center justify-start gap-2 sm:order-2 sm:mr-auto lg:order-1 lg:mr-0 lg:w-full lg:justify-center">
             <span
               data-testid="voice-status-badge"
               className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[0.74rem] font-semibold uppercase tracking-wider ${
@@ -610,11 +620,11 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
             </span>
           </div>
 
-          {/* Flat SVG concentric Waveform Orb */}
-          <div className="my-6 flex items-center justify-center">
+          {/* Flat SVG concentric Waveform Orb: compact h-14 w-14 on < lg, full h-48 w-48 xl:h-56 xl:w-56 on lg+ */}
+          <div className="col-start-1 row-start-1 flex items-center justify-center sm:order-1 lg:order-2 lg:my-6">
             <svg
               viewBox="0 0 220 220"
-              className="h-48 w-48 sm:h-56 sm:w-56"
+              className="h-14 w-14 shrink-0 lg:h-48 lg:w-48 xl:h-56 xl:w-56"
               aria-hidden="true"
             >
               <circle
@@ -664,8 +674,8 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
             </svg>
           </div>
 
-          <div className="w-full space-y-3">
-            <div className="flex flex-wrap items-center justify-center gap-2.5">
+          <div className="col-span-2 row-start-2 flex w-full flex-col gap-2 sm:order-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center lg:w-full lg:flex-col lg:gap-3">
+            <div className="flex items-center gap-2 lg:justify-center lg:gap-2.5">
               {connState === "live" ||
               connState === "speaking" ||
               connState === "connecting" ||
@@ -674,9 +684,9 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                   type="button"
                   onClick={stopLiveVoice}
                   data-testid="mic-stop-btn"
-                  className="inline-flex items-center gap-2 rounded-lg bg-crimson px-5 py-2.5 text-[0.88rem] font-semibold text-canvas transition-colors hover:bg-crimson/90"
+                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg bg-crimson px-4 py-2.5 text-[0.86rem] font-semibold text-canvas transition-colors hover:bg-crimson/90 sm:flex-none sm:px-5 lg:text-[0.88rem]"
                 >
-                  <MicOff className="h-4 w-4" aria-hidden="true" />
+                  <MicOff className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>Stop Mic</span>
                 </button>
               ) : (
@@ -684,9 +694,9 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                   type="button"
                   onClick={() => void startLiveVoice()}
                   data-testid="mic-start-btn"
-                  className="inline-flex items-center gap-2 rounded-lg bg-teal px-5 py-2.5 text-[0.88rem] font-semibold text-canvas transition-colors hover:bg-teal-dark"
+                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg bg-teal px-4 py-2.5 text-[0.86rem] font-semibold text-canvas transition-colors hover:bg-teal-dark sm:flex-none sm:px-5 lg:text-[0.88rem]"
                 >
-                  <Mic className="h-4 w-4" aria-hidden="true" />
+                  <Mic className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>Start Live Voice</span>
                 </button>
               )}
@@ -696,14 +706,14 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                 onClick={handleInterrupt}
                 disabled={!isOrbActive}
                 data-testid="barge-in-btn"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border-strong bg-canvas px-4 py-2.5 text-[0.85rem] font-medium text-ink transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-45"
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border-strong bg-canvas px-3.5 py-2.5 text-[0.85rem] font-medium text-ink transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-45 sm:px-4"
               >
-                <Hand className="h-4 w-4" aria-hidden="true" />
+                <Hand className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Interrupt</span>
               </button>
             </div>
 
-            <div className="flex items-center justify-center">
+            <div className="flex items-center justify-start sm:justify-center">
               <button
                 type="button"
                 onClick={() => {
@@ -713,35 +723,35 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                   }
                   setAutoSpeak((v) => !v);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[0.78rem] font-medium text-ink-muted hover:bg-surface-muted hover:text-ink"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md px-2.5 py-1 text-[0.78rem] font-medium text-ink-muted hover:bg-surface-muted hover:text-ink"
               >
                 {autoSpeak ? (
-                  <Volume2 className="h-3.5 w-3.5 text-teal" aria-hidden="true" />
+                  <Volume2 className="h-3.5 w-3.5 shrink-0 text-teal" aria-hidden="true" />
                 ) : (
-                  <VolumeX className="h-3.5 w-3.5 text-ink-subtle" aria-hidden="true" />
+                  <VolumeX className="h-3.5 w-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
                 )}
                 <span>
                   Browser voice readout: {autoSpeak ? "On" : "Off"}
                 </span>
               </button>
             </div>
-
-            {fallbackReason !== null && (
-              <div
-                data-testid="voice-fallback-banner"
-                className="rounded-xl border border-border-strong bg-surface-muted px-3.5 py-2.5 text-[0.8rem] text-ink"
-              >
-                <p className="font-semibold text-ink">
-                  Text + TTS fallback active
-                </p>
-                <p className="mt-0.5 text-ink-muted">{fallbackReason}</p>
-              </div>
-            )}
           </div>
+
+          {fallbackReason !== null && (
+            <div
+              data-testid="voice-fallback-banner"
+              className="col-span-2 row-start-3 w-full rounded-xl border border-border-strong bg-surface-muted px-3.5 py-2.5 text-[0.8rem] text-ink sm:order-4 sm:basis-full lg:mt-3"
+            >
+              <p className="font-semibold text-ink">
+                Text + TTS fallback active
+              </p>
+              <p className="mt-0.5 text-ink-muted">{fallbackReason}</p>
+            </div>
+          )}
         </div>
 
         {/* RIGHT: Grounded Q&A transcript + Quick-Ask chips */}
-        <div className="flex min-h-[480px] flex-col overflow-hidden rounded-2xl border border-border bg-canvas lg:col-span-7">
+        <div className="flex min-h-[380px] flex-col overflow-hidden rounded-2xl border border-border bg-canvas sm:min-h-[440px] lg:col-span-7 lg:min-h-[480px]">
           <div className="flex items-center justify-between border-b border-border bg-surface px-4 py-3">
             <div className="flex items-center gap-2">
               <MessageSquare className="h-4 w-4 text-teal" aria-hidden="true" />
@@ -795,7 +805,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                         disabled={isSending}
                         onClick={() => void submitQuestion(msg.retryText ?? "")}
                         data-testid="chat-retry-btn"
-                        className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[0.76rem] font-semibold text-canvas transition-colors hover:bg-teal disabled:opacity-50"
+                        className="mt-2 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[0.76rem] font-semibold text-canvas transition-colors hover:bg-teal disabled:opacity-50"
                       >
                         <RefreshCw className="h-3 w-3" aria-hidden="true" />
                         <span>Retry</span>
@@ -847,9 +857,9 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                             )
                           }
                           aria-label="Read answer aloud"
-                          className="ml-auto inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[0.7rem] font-medium text-teal-dark hover:bg-teal-tint"
+                          className="ml-auto inline-flex min-h-[40px] items-center gap-1 rounded-md px-2.5 py-1 text-[0.74rem] font-medium text-teal-dark hover:bg-teal-tint"
                         >
-                          <Volume2 className="h-3 w-3" aria-hidden="true" />
+                          <Volume2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           <span>Listen</span>
                         </button>
                       </div>
@@ -881,7 +891,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                   disabled={isSending}
                   onClick={() => void submitQuestion(chip)}
                   data-testid="quick-ask-chip"
-                  className="rounded-full border border-border-strong bg-canvas px-3 py-1 text-[0.78rem] font-medium text-ink transition-colors hover:border-teal hover:bg-teal-tint hover:text-teal-dark disabled:opacity-50"
+                  className="inline-flex min-h-[40px] items-center rounded-full border border-border-strong bg-canvas px-3 py-1.5 text-left text-[0.78rem] font-medium text-ink transition-colors hover:border-teal hover:bg-teal-tint hover:text-teal-dark disabled:opacity-50"
                 >
                   {chip}
                 </button>
@@ -898,17 +908,17 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
               type="text"
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
-              placeholder={langMeta.placeholder}
+              placeholder={SHORT_PLACEHOLDERS[language]}
               data-testid="chat-input"
-              className="flex-1 rounded-lg border border-border bg-surface px-3.5 py-2.5 text-[0.88rem] text-ink placeholder:text-ink-subtle focus:border-teal focus:bg-canvas focus:outline-none focus:ring-1 focus:ring-teal"
+              className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-border bg-surface px-3.5 py-2 text-[1rem] text-ink placeholder:text-ink-subtle focus:border-teal focus:bg-canvas focus:outline-none focus:ring-1 focus:ring-teal xl:min-h-[40px] xl:text-[0.88rem]"
             />
             <button
               type="submit"
               disabled={isSending || inputText.trim().length === 0}
               data-testid="chat-send-btn"
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-teal px-4 py-2.5 text-[0.86rem] font-semibold text-canvas transition-colors hover:bg-teal-dark disabled:cursor-not-allowed disabled:bg-border-strong disabled:text-ink-subtle"
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-lg bg-teal px-4 py-2.5 text-[0.86rem] font-semibold text-canvas transition-colors hover:bg-teal-dark disabled:cursor-not-allowed disabled:bg-border-strong disabled:text-ink-subtle lg:min-h-[40px]"
             >
-              <Send className="h-4 w-4" aria-hidden="true" />
+              <Send className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{isSending ? "Sending..." : "Ask"}</span>
             </button>
           </form>

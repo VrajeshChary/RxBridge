@@ -2,7 +2,7 @@ import {
   useEffect,
   useRef,
   useState,
-  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type WheelEvent,
 } from "react";
 import {
@@ -243,8 +243,10 @@ export function AuditRoom({
     handleZoomDelta(event.deltaY < 0 ? 0.2 : -0.2);
   }
 
-  function handleMouseDown(event: ReactMouseEvent<HTMLDivElement>) {
+  function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (zoom <= 1) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
     setIsDragging(true);
     dragStartRef.current = {
       x: event.clientX,
@@ -254,7 +256,7 @@ export function AuditRoom({
     };
   }
 
-  function handleMouseMove(event: ReactMouseEvent<HTMLDivElement>) {
+  function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
     if (!isDragging) return;
     setPan({
       x: dragStartRef.current.panX + (event.clientX - dragStartRef.current.x),
@@ -262,7 +264,10 @@ export function AuditRoom({
     });
   }
 
-  function stopDrag() {
+  function handlePointerEnd(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
     setIsDragging(false);
   }
 
@@ -379,7 +384,7 @@ export function AuditRoom({
       {/* Split-screen workspace */}
       <div className="grid grid-cols-1 gap-6 md:grid-cols-12">
         {/* LEFT: Image viewer + aligned SVG bounding boxes */}
-        <div className="flex flex-col gap-4 md:col-span-6 lg:col-span-7">
+        <div className="flex flex-col gap-4 md:col-span-6 md:sticky md:top-4 md:self-start lg:col-span-7 lg:top-28">
           <div className="overflow-hidden rounded-2xl border border-border bg-canvas">
             {/* Viewer toolbar */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface px-4 py-2.5">
@@ -423,7 +428,7 @@ export function AuditRoom({
                   type="button"
                   onClick={() => handleZoomDelta(-0.25)}
                   aria-label="Zoom out"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-canvas text-ink hover:bg-surface-muted"
+                  className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-md border border-border bg-canvas text-ink hover:bg-surface-muted lg:min-h-[34px] lg:min-w-[34px]"
                 >
                   <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -434,7 +439,7 @@ export function AuditRoom({
                   type="button"
                   onClick={() => handleZoomDelta(0.25)}
                   aria-label="Zoom in"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-canvas text-ink hover:bg-surface-muted"
+                  className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-md border border-border bg-canvas text-ink hover:bg-surface-muted lg:min-h-[34px] lg:min-w-[34px]"
                 >
                   <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -445,7 +450,7 @@ export function AuditRoom({
                     setPan({ x: 0, y: 0 });
                   }}
                   aria-label="Reset zoom"
-                  className="ml-1 inline-flex h-8 items-center gap-1 rounded-md border border-border bg-canvas px-2 text-[0.75rem] font-medium text-ink-muted hover:bg-surface-muted hover:text-ink"
+                  className="ml-1 inline-flex min-h-[40px] min-w-[40px] items-center justify-center gap-1 rounded-md border border-border bg-canvas px-2 text-[0.75rem] font-medium text-ink-muted hover:bg-surface-muted hover:text-ink lg:min-h-[34px] lg:min-w-[34px]"
                 >
                   <RotateCcw className="h-3 w-3" aria-hidden="true" />
                   <span>Reset</span>
@@ -456,12 +461,14 @@ export function AuditRoom({
             {/* Canvas with exact-fit SVG overlay */}
             <div
               onWheel={handleWheel}
-              onMouseDown={handleMouseDown}
-              onMouseMove={handleMouseMove}
-              onMouseUp={stopDrag}
-              onMouseLeave={stopDrag}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerEnd}
+              onPointerCancel={handlePointerEnd}
               className={`rx-canvas-grid relative flex min-h-[340px] items-center justify-center overflow-hidden p-4 ${
-                zoom > 1 ? (isDragging ? "cursor-grabbing" : "cursor-grab") : ""
+                zoom > 1
+                  ? `touch-none ${isDragging ? "cursor-grabbing" : "cursor-grab"}`
+                  : "touch-pan-y"
               }`}
             >
               {currentImageUrl !== null ? (
@@ -476,7 +483,7 @@ export function AuditRoom({
                     src={resolveAssetUrl(currentImageUrl)}
                     alt={`Prescription page ${activePageIndex + 1}`}
                     draggable={false}
-                    className="block max-h-[620px] w-auto max-w-full rounded-lg border border-border-strong bg-canvas"
+                    className="block max-h-[48vh] w-auto max-w-full rounded-lg border border-border-strong bg-canvas sm:max-h-[620px]"
                   />
                   {/* Aligned SVG bounding box overlay: preserveAspectRatio="none" fits rendered image bounds 1:1 */}
                   <svg
@@ -622,7 +629,7 @@ export function AuditRoom({
                   disabled={isUploadingStrips}
                   onClick={() => stripInputRef.current?.click()}
                   data-testid="audit-upload-strip-btn"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 py-1.5 text-[0.8rem] font-medium text-ink transition-colors hover:bg-surface-muted disabled:opacity-50"
+                  className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 py-1.5 text-[0.8rem] font-medium text-ink transition-colors hover:bg-surface-muted disabled:opacity-50 lg:min-h-[34px] lg:min-w-[34px]"
                 >
                   <Upload className="h-3.5 w-3.5 text-teal" aria-hidden="true" />
                   <span>
@@ -694,7 +701,7 @@ export function AuditRoom({
                 type="button"
                 onClick={addManualMedication}
                 data-testid="add-manual-drug-btn"
-                className="inline-flex items-center gap-1 rounded-md border border-border-strong bg-canvas px-2.5 py-1 text-[0.76rem] font-semibold text-ink transition-colors hover:border-teal hover:text-teal-dark"
+                className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center gap-1 rounded-md border border-border-strong bg-canvas px-2.5 py-1 text-[0.76rem] font-semibold text-ink transition-colors hover:border-teal hover:text-teal-dark lg:min-h-[34px] lg:min-w-[34px]"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Add medication</span>
@@ -838,7 +845,7 @@ export function AuditRoom({
                           }}
                           data-testid={`confirm-drug-${drug.id}`}
                           aria-pressed={drug.verified_by_human}
-                          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[0.78rem] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
+                          className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-[0.78rem] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal lg:min-h-[34px] lg:min-w-[34px] ${
                             drug.verified_by_human
                               ? "border-teal bg-teal text-canvas hover:bg-teal-dark"
                               : unconfirmedReview
@@ -860,7 +867,7 @@ export function AuditRoom({
                           e.stopPropagation();
                           removeDrug(drug.id);
                         }}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-canvas text-ink-subtle transition-colors hover:border-crimson-border/60 hover:bg-crimson-fill/50 hover:text-crimson"
+                        className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-border bg-canvas text-ink-subtle transition-colors hover:border-crimson-border/60 hover:bg-crimson-fill/50 hover:text-crimson lg:min-h-[34px] lg:min-w-[34px]"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
@@ -902,7 +909,7 @@ export function AuditRoom({
                             verified_by_human: false,
                           }));
                         }}
-                        className={`mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-[0.88rem] font-medium focus:border-teal focus:outline-none focus:ring-1 focus:ring-teal ${
+                        className={`mt-1 min-h-[44px] w-full rounded-lg border border-border bg-canvas px-3 py-2 text-[1rem] font-medium focus:border-teal focus:outline-none focus:ring-1 focus:ring-teal xl:min-h-[38px] xl:text-[0.85rem] ${
                           cancelled ? "text-ink-subtle line-through" : "text-ink"
                         }`}
                       />
@@ -924,7 +931,7 @@ export function AuditRoom({
                             verified_by_human: false,
                           }));
                         }}
-                        className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-[0.85rem] tabular-nums text-ink focus:border-teal focus:outline-none focus:ring-1 focus:ring-teal"
+                        className="mt-1 min-h-[44px] w-full rounded-lg border border-border bg-canvas px-3 py-2 text-[1rem] tabular-nums text-ink focus:border-teal focus:outline-none focus:ring-1 focus:ring-teal xl:min-h-[38px] xl:text-[0.85rem]"
                       />
                     </label>
 
@@ -942,11 +949,11 @@ export function AuditRoom({
                             applyFrequencyEdit(cur, val),
                           );
                         }}
-                        className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-[0.85rem] text-ink focus:border-teal focus:outline-none focus:ring-1 focus:ring-teal"
+                        className="mt-1 min-h-[44px] w-full rounded-lg border border-border bg-canvas px-3 py-2 text-[1rem] text-ink focus:border-teal focus:outline-none focus:ring-1 focus:ring-teal xl:min-h-[38px] xl:text-[0.85rem]"
                       />
                     </label>
 
-                    <label className="block">
+                    <label className="block md:col-span-2 lg:col-span-1">
                       <span className="text-[0.72rem] font-semibold uppercase tracking-wide text-ink-subtle">
                         Food timing
                       </span>
@@ -966,7 +973,7 @@ export function AuditRoom({
                             },
                           }));
                         }}
-                        className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-[0.85rem] text-ink focus:border-teal focus:outline-none focus:ring-1 focus:ring-teal"
+                        className="mt-1 min-h-[44px] w-full rounded-lg border border-border bg-canvas px-3 py-2 text-[1rem] text-ink focus:border-teal focus:outline-none focus:ring-1 focus:ring-teal xl:min-h-[38px] xl:text-[0.85rem]"
                       >
                         {FOOD_OPTIONS.map((opt) => (
                           <option key={opt.value} value={opt.value}>
@@ -976,7 +983,7 @@ export function AuditRoom({
                       </select>
                     </label>
 
-                    <label className="block">
+                    <label className="block md:col-span-2 lg:col-span-1">
                       <span className="text-[0.72rem] font-semibold uppercase tracking-wide text-ink-subtle">
                         Duration (days)
                       </span>
@@ -997,7 +1004,7 @@ export function AuditRoom({
                             verified_by_human: false,
                           }));
                         }}
-                        className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-[0.85rem] tabular-nums text-ink focus:border-teal focus:outline-none focus:ring-1 focus:ring-teal"
+                        className="mt-1 min-h-[44px] w-full rounded-lg border border-border bg-canvas px-3 py-2 text-[1rem] tabular-nums text-ink focus:border-teal focus:outline-none focus:ring-1 focus:ring-teal xl:min-h-[38px] xl:text-[0.85rem]"
                       />
                     </label>
                   </div>
@@ -1021,7 +1028,7 @@ export function AuditRoom({
           </div>
 
           {/* Non-overlapping Safety Gate Action Footer */}
-          <div className="mt-2 rounded-2xl border border-border-strong bg-surface p-4">
+          <div className="sticky bottom-0 z-30 -mx-4 border-t border-border-strong bg-canvas/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm md:static md:mx-0 md:mt-2 md:rounded-2xl md:border md:bg-surface md:p-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="text-[0.82rem]">
                 {drugs.length === 0 ? (
@@ -1049,7 +1056,7 @@ export function AuditRoom({
                 disabled={gateLocked || isConfirming}
                 onClick={() => onConfirmSession(drugs)}
                 data-testid="confirm-and-check-safety"
-                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-teal px-5 py-2.5 text-[0.88rem] font-semibold text-canvas transition-colors hover:bg-teal-dark disabled:cursor-not-allowed disabled:bg-border-strong disabled:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-teal px-5 py-2.5 text-[0.88rem] font-semibold text-canvas transition-colors hover:bg-teal-dark disabled:cursor-not-allowed disabled:bg-border-strong disabled:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal sm:w-auto"
               >
                 <span>
                   {isConfirming ? "Checking safety..." : "Confirm & Check Safety"}
