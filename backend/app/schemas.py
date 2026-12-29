@@ -379,6 +379,11 @@ class ChatRequest(BaseModel):
     language: LanguageCode = "en"
 
 
+class TtsRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=1200)
+    language: LanguageCode = "en"
+
+
 class ChatResponse(BaseModel):
     session_id: str
     language: LanguageCode

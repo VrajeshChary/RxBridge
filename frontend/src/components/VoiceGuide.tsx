@@ -26,8 +26,8 @@ import {
   PcmPlaybackQueue,
   downsampleTo16k,
   float32ToInt16Pcm,
-  speakWithBrowserTts,
-  stopBrowserTts,
+  speakWithGeminiOrBrowserTts,
+  stopAllTts,
 } from "../lib/audio";
 import { getLanguageMeta, isValidExternalUrl } from "../lib/domain";
 
@@ -182,7 +182,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
       }
       teardownVoiceSession();
       playbackRef.current?.dispose();
-      stopBrowserTts();
+      stopAllTts();
     };
   }, []);
 
@@ -261,7 +261,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
 
   function handleInterrupt() {
     playbackRef.current?.interrupt();
-    stopBrowserTts();
+    stopAllTts();
     setIsSpeakingTts(false);
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ type: "end_turn" }));
@@ -271,7 +271,8 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
     }
   }
 
-  async function startLiveVoice(isReconnect = false) {
+  async function startLiveVoice(isReconnect = false, langOverride?: LanguageCode) {
+    const targetLang = langOverride ?? language;
     if (!isReconnect) {
       manualStopRef.current = false;
       reconnectAttemptsRef.current = 0;
@@ -291,7 +292,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
 
     let ws: WebSocket;
     try {
-      ws = new WebSocket(buildVoiceWsUrl(session.session_id, language));
+      ws = new WebSocket(buildVoiceWsUrl(session.session_id, targetLang));
       ws.binaryType = "arraybuffer";
     } catch {
       scheduleReconnectOrFallback(
@@ -304,7 +305,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
 
     ws.onmessage = (event) => {
       if (event.data instanceof ArrayBuffer) {
-        if (event.data.byteLength > 4) {
+        if (event.data.byteLength > 0) {
           playbackRef.current?.enqueue(event.data);
           setConnState("speaking");
         }
@@ -404,7 +405,14 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+        },
+      });
       micStreamRef.current = stream;
 
       const audioCtx = new AudioContext();
@@ -441,12 +449,13 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
 
   function switchLanguage(nextLang: LanguageCode) {
     setLanguage(nextLang);
-    stopBrowserTts();
+    stopAllTts();
     setIsSpeakingTts(false);
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      wsRef.current.send(
-        JSON.stringify({ type: "set_lang", language: nextLang }),
-      );
+    if (connState === "live" || connState === "speaking") {
+      // Reconnect so Gemini Live binds the new language's native studio voice.
+      manualStopRef.current = true;
+      teardownVoiceSession();
+      void startLiveVoice(false, nextLang);
     }
   }
 
@@ -492,9 +501,11 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
       setMessages((prev) => [...prev, assistantMsg]);
 
       if (autoSpeak) {
-        speakWithBrowserTts(
+        void speakWithGeminiOrBrowserTts(
           response.reply,
+          response.language,
           response.tts_hint_lang,
+          session.mode === "live",
           () => setIsSpeakingTts(true),
           () => setIsSpeakingTts(false),
         );
@@ -697,7 +708,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                 type="button"
                 onClick={() => {
                   if (autoSpeak) {
-                    stopBrowserTts();
+                    stopAllTts();
                     setIsSpeakingTts(false);
                   }
                   setAutoSpeak((v) => !v);
@@ -826,9 +837,11 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                         <button
                           type="button"
                           onClick={() =>
-                            speakWithBrowserTts(
+                            void speakWithGeminiOrBrowserTts(
                               msg.text,
+                              msg.language,
                               msg.ttsLocale ?? langMeta.ttsLocale,
+                              session.mode === "live",
                               () => setIsSpeakingTts(true),
                               () => setIsSpeakingTts(false),
                             )

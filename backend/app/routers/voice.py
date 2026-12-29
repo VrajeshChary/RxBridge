@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, WebSocket
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from app.config import Settings, get_settings
 from app.rate_limit import extract_client_ip, rate_limiter
-from app.schemas import ChatRequest, ChatResponse, LanguageCode, VoiceServerEvent
+from app.schemas import ChatRequest, ChatResponse, LanguageCode, TtsRequest, VoiceServerEvent
 from app.services.errors import LiveUpstreamError
-from app.services.live_voice import answer_grounded_chat, handle_voice_websocket
+from app.services.live_voice import (
+    answer_grounded_chat,
+    handle_voice_websocket,
+    synthesize_speech_wav,
+)
 from app.storage import get_store
 
 router = APIRouter(tags=["Voice & Chat"])
@@ -48,6 +52,36 @@ async def chat_with_care_plan(
             status_code=503,
             content={"detail": exc.detail, "code": "UPSTREAM_AI_UNAVAILABLE", "retryable": exc.retryable},
         )
+
+
+@router.post("/api/tts")
+async def synthesize_tts(
+    payload: TtsRequest,
+    request: Request,
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    """Synthesize clear Gemini native-voice WAV audio for verified care-plan replies."""
+    allowed, retry_after = rate_limiter.check(
+        f"tts:{extract_client_ip(request)}", settings.rate_limit_per_minute
+    )
+    if not allowed:
+        return JSONResponse(
+            status_code=429,
+            headers={"Retry-After": str(retry_after)},
+            content={"detail": "Too many voice synthesis requests. Please retry shortly.", "code": "RATE_LIMITED"},
+        )
+    wav_bytes = await synthesize_speech_wav(
+        text=payload.text,
+        lang=payload.language,
+        settings=settings,
+    )
+    if not wav_bytes:
+        return Response(status_code=204)
+    return Response(
+        content=wav_bytes,
+        media_type="audio/wav",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.websocket("/ws/voice/{session_id}")

@@ -98,6 +98,7 @@ def create_app() -> FastAPI:
     _csp = (
         "default-src 'self'; "
         "img-src 'self' data: blob:; "
+        "media-src 'self' blob: data:; "
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
         "font-src 'self' https://fonts.gstatic.com data:; "
         "connect-src 'self' ws: wss:; "

@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     gemini_api_key: str | None = Field(default=None)
     gemini_model: str = Field(default="gemini-helium")
     gemini_live_model: str = Field(default="gemini-live-1")
+    gemini_live_voice: str | None = Field(default=None)
+    gemini_tts_model: str = Field(default="gemini-3.8-flash-tts")
     gemini_api_version: str = Field(default="v1beta")
     # Optional secondary live Gemini Interactions API key/model (gemini-4-hydrogen resilience path).
     gemini_interactions_api_key: str | None = Field(default=None)
