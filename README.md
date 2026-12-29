@@ -1,6 +1,6 @@
 # RxBridge AI
 
-RxBridge AI converts prescription photos, discharge PDFs, and medicine blister strips into human-verified medication schedules, duplicate-molecule safety alerts, ABDM-ready FHIR R4 bundles, and multilingual live voice guidance. In production on Google Cloud Run, it runs live Gemini 4 Vision (`gemini-helium`), isolated Google ADK Search grounding, OpenFDA lookups, Gemini Live API (`gemini-live-1`) audio streaming over `wss://`, and native-voice TTS (`gemini-3.8-flash-tts`) via `POST /api/tts`. Local development without `GEMINI_API_KEY` automatically runs in offline mode.
+RxBridge AI converts prescription photos, discharge PDFs, and medicine blister strips into human-verified medication schedules, duplicate-molecule safety alerts, ABDM-ready FHIR R4 bundles, and multilingual live voice guidance. In production on Google Cloud Run, it routes each stage to the matching Gemini 4 model: **Gemini 4 Neon** (`gemini-4-neon`) for multimodal Vision extraction, **Gemini 4 Carbon** (`gemini-4-carbon`) for Search grounding and clinical verification synthesis, **Gemini Helium** (`gemini-helium`) for low-latency multilingual Q&A, **Gemini Live 1** (`gemini-live-1`) for real-time audio over `wss://`, and **Gemini 3.8 Flash TTS** (`gemini-3.8-flash-tts`) for native Indian voices via `POST /api/tts`. Local development without `GEMINI_API_KEY` automatically runs in offline mode.
 
 **Tech stack:** React, Vite, TypeScript, Tailwind CSS; Python, FastAPI, Pydantic v2; Gemini 4 Vision, Google ADK Search, OpenFDA, Gemini Live API; Cloud Run, Firestore Native, Cloud Storage, Secret Manager.
 
@@ -9,7 +9,7 @@ RxBridge AI converts prescription photos, discharge PDFs, and medicine blister s
 - **Live URL (no login required):** [https://rxbridge-ai-441597538998.asia-south1.run.app](https://rxbridge-ai-441597538998.asia-south1.run.app)
 - **Canonical Alias:** `https://rxbridge-ai-5cdz7uoohq-el.a.run.app`
 - **GCP Project & Region:** `gdp-event-5oh2qd` (`asia-south1`, Mumbai)
-- **Active Revision:** `rxbridge-ai-00010-5wv` (`100%` traffic; rollback: `rxbridge-ai-00009-gvf`)
+- **Active Revision:** `rxbridge-ai-00011-vn4` (`100%` traffic; rollback: `rxbridge-ai-00010-5wv`)
 - **Runtime Identity:** `rxbridge-run-sa@gdp-event-5oh2qd.iam.gserviceaccount.com` (least-privilege service account)
 - **Persistence:** Firestore Native `(default)` (`asia-south1`, 24-hour TTL on `sessions.expire_at`) and GCS `gs://rxbridge-uploads-gdp-event-5oh2qd` (uniform IAM, public access prevention, 24-hour auto-delete lifecycle)
 - **Live Health Probe:** `GET https://rxbridge-ai-441597538998.asia-south1.run.app/health` (`200 OK`, `gemini_mode: "live"`, `storage_backend: "gcp"`)
@@ -40,10 +40,11 @@ Browser (React 19 + Vite + TypeScript + Tailwind CSS)
 Cloud Run: rxbridge-ai (asia-south1, min=0, max=5, 1Gi, rxbridge-run-sa)
    ├── FastAPI Security Layer (magic-byte 415, size 413, rightmost-hop 20 req/min/IP, zero-PII JSON logs)
    ├── Hard HITL Gate (INV-01: HTTP 409 on <0.85 or missing frequency; server confidence clamping)
-   ├── Gemini 4 Vision (gemini-helium): rotation fix, cancelled lines, weekly/taper/IU units, 0..1000 boxes
-   ├── Isolated ADK Agent (google_search only) + OpenFDA + Deterministic FDC Engine (INV-03)
+   ├── Gemini 4 Vision (gemini-4-neon): rotation fix, cancelled lines, weekly/taper/IU units, 0..1000 boxes
+   ├── Isolated ADK Agent (gemini-4-carbon, google_search only) + Clinical Synthesis (gemini-4-carbon) + OpenFDA + FDC Engine (INV-03)
    ├── Safety Validator (XML delimiter isolation, blocks diagnoses/stop-directives/secret leaks)
-   ├── Gemini Live Voice Proxy (gemini-live-1, v1beta, wss://, EN/TE/HI/TA/KN/ML + Text/TTS fallback)
+   ├── Multilingual Grounded Chat (gemini-helium) + Gemini Interactions fallback (gemini-helium)
+   ├── Gemini Live Voice Proxy (gemini-live-1, v1beta, wss://, EN/TE/HI/TA/KN/ML) + Studio TTS (gemini-3.8-flash-tts)
    ├── ABDM FHIR R4 Bundle Exporter (MedicationRequest resources, sanitized)
    └── Pluggable Storage (STORAGE_BACKEND=gcp → Firestore Native + GCS 24h TTL | local → SQLite WAL)
 ```
@@ -93,7 +94,7 @@ cd frontend && npx tsc --noEmit && npx vitest run && npm run build
 - **Teardown:** `.\infra\teardown.ps1 -Confirm` (add `-DeleteService` to delete `rxbridge-ai`).
 - **Rollback command:**
   ```bash
-  gcloud run services update-traffic rxbridge-ai --to-revisions=rxbridge-ai-00009-gvf=100 --region=asia-south1 --project=gdp-event-5oh2qd --quiet
+  gcloud run services update-traffic rxbridge-ai --to-revisions=rxbridge-ai-00010-5wv=100 --region=asia-south1 --project=gdp-event-5oh2qd --quiet
   ```
 
 ## Safety Disclaimer

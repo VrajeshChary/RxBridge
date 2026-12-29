@@ -31,7 +31,11 @@ from app.services.safety_validator import (
     validate_clinical_output,
     wrap_untrusted_text,
 )
-from app.services.verifier import _extract_grounding_citations, filter_authoritative_sources
+from app.services.verifier import (
+    _extract_grounding_citations,
+    filter_authoritative_sources,
+    thinking_config_for_model,
+)
 
 logger = logging.getLogger("rxbridge.voice")
 
@@ -431,7 +435,7 @@ async def _call_gemini_interactions(
     wrapped_query: str,
     settings: Settings,
 ) -> str:
-    """Call Gemini v1beta/interactions (gemini-4-hydrogen) as a live resilience path."""
+    """Call Gemini v1beta/interactions (gemini-helium default) as a live resilience path."""
     import httpx
 
     api_key = (settings.gemini_interactions_api_key or "").strip()
@@ -489,17 +493,18 @@ async def answer_grounded_chat(
     sys_inst = build_system_instruction(session, lang)
     wrapped_query = wrap_untrusted_text(UNTAG_USER_QUERY, message, max_chars=1000)
 
+    chat_model = settings.effective_chat_model
     last_exc: Exception | None = None
     for attempt in range(3):
         try:
             response = await asyncio.to_thread(
                 client.models.generate_content,
-                model=settings.gemini_model,
+                model=chat_model,
                 contents=wrapped_query,
                 config=types.GenerateContentConfig(
                     system_instruction=sys_inst,
                     tools=[types.Tool(google_search=types.GoogleSearch())],
-                    thinking_config=types.ThinkingConfig(thinking_budget=0),
+                    thinking_config=thinking_config_for_model(chat_model, types),
                     temperature=0.1,
                 ),
             )
@@ -532,7 +537,7 @@ async def answer_grounded_chat(
                 continue
             break
 
-    # Secondary 100% live resilience path: Gemini v1beta/interactions (gemini-4-hydrogen)
+    # Secondary 100% live resilience path: Gemini v1beta/interactions (gemini-helium default)
     if (settings.gemini_interactions_api_key or "").strip():
         try:
             raw_int_text = await _call_gemini_interactions(sys_inst, wrapped_query, settings)

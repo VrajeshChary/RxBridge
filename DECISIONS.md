@@ -7,13 +7,14 @@ This file records the production architecture, security, persistence, and FinOps
 RxBridge AI separates strict clinical arithmetic from probabilistic vision and language reasoning:
 
 - **Deterministic Python Core (`fdc_catalog.py`, `strip_matcher.py`, `fhir.py`):** Duplicate active-molecule math (`INV-03`), HITL gating (`INV-01`), and ABDM FHIR R4 schema generation (`INV-09`) run identically across live and offline Judge Demo modes.
-- **Gemini 4 Vision (`gemini-helium`):** Extracts handwritten prescriptions, discharge PDFs, and blister strips into strict Pydantic v2 models with normalized `0..1000` bounding boxes, orientation handling (`0/90/180/270°`), cancelled-line detection, and `WEEKLY`/`TAPERING`/`IU` unit support.
-- **Isolated Google ADK Search Agent (`google_search` only):** Kept strictly separate from custom tool functions to prevent ADK tool-mixing failures. Combines live Google Search grounding with OpenFDA label lookups for clickable citations.
-- **Gemini Live API Proxy (`gemini-live-1`, `api_version="v1beta"`):** Proxied through FastAPI (`wss://`) so `GEMINI_API_KEY` remains server-side, enforces `SIGTERM` graceful close (`1001`) plus backoff, and degrades cleanly to grounded text + browser TTS (`INV-07`).
+- **Gemini 4 Vision (`gemini-4-neon`, `GEMINI_VISION_MODEL`):** Extracts handwritten prescriptions, discharge PDFs, and blister strips into strict Pydantic v2 models with normalized `0..1000` bounding boxes, orientation handling (`0/90/180/270°`), cancelled-line detection, and `WEEKLY`/`TAPERING`/`IU` unit support.
+- **Isolated Google ADK Search & Clinical Synthesis (`gemini-4-carbon`, `GEMINI_SEARCH_MODEL` / `GEMINI_VERIFY_MODEL`):** Kept strictly separate from custom tool functions to prevent ADK tool-mixing failures. Combines live Google Search grounding (`thinking_level="low"`) and OpenFDA label lookups with frontier reasoning synthesis for clickable citations and dosage arithmetic.
+- **Low-Latency Multilingual Chat (`gemini-helium`, `GEMINI_CHAT_MODEL` fallback `GEMINI_MODEL`):** Fast grounded Q&A across English, Telugu/Tenglish, Hindi/Hinglish, Tamil/Tanglish, Kannada, and Malayalam (`thinking_budget=0`). Also serves as the `GEMINI_INTERACTIONS_MODEL` resilience fallback (replacing `gemini-4-hydrogen`).
+- **Gemini Live API Proxy (`gemini-live-1`, `api_version="v1beta"`) & Studio TTS (`gemini-3.8-flash-tts`):** Proxied through FastAPI (`wss://`) with verified studio-clean native Indian voices (`en-in-podcaster-11`, `te-in-advisor-3`, `hi-in-csagent-4`, `ta-in-advisor-4`, `kn-in-tutor-1`, `ml-in-podcaster-1`) so `GEMINI_API_KEY` remains server-side, enforcing `SIGTERM` graceful close (`1001`) plus clean text + browser TTS fallback (`INV-07`).
 
 ## ADR-002: Live Production Deployment on `gdp-event-5oh2qd` (`asia-south1`)
 
-- **Status:** Accepted and live on revision `rxbridge-ai-00010-5wv` (`100%` traffic; rollback: `rxbridge-ai-00009-gvf`).
+- **Status:** Accepted and live on revision `rxbridge-ai-00011-vn4` (`100%` traffic; rollback: `rxbridge-ai-00010-5wv`).
 - **Date:** 2026-12-29.
 - **Primary URL:** `https://rxbridge-ai-441597538998.asia-south1.run.app`
 - **Canonical Alias:** `https://rxbridge-ai-5cdz7uoohq-el.a.run.app`
@@ -25,7 +26,7 @@ RxBridge AI separates strict clinical arithmetic from probabilistic vision and l
 
 ## ADR-003: Least-Privilege Runtime IAM (`rxbridge-run-sa`)
 
-Cloud Run revision `rxbridge-ai-00010-5wv` runs under the dedicated service account `rxbridge-run-sa@gdp-event-5oh2qd.iam.gserviceaccount.com` with only the minimal permissions required:
+Cloud Run revision `rxbridge-ai-00011-vn4` runs under the dedicated service account `rxbridge-run-sa@gdp-event-5oh2qd.iam.gserviceaccount.com` with only the minimal permissions required:
 
 | Role | Scope | Purpose |
 | :--- | :--- | :--- |
@@ -47,7 +48,7 @@ Cloud Run revision `rxbridge-ai-00010-5wv` runs under the dedicated service acco
 - **Cloud Run:** `min-instances=0` (scale to zero when idle), `max-instances=5`, `1Gi` memory, `timeout=300`, `session-affinity`, `cpu-boost`.
 - **Artifact Registry (`cloud-run-source-deploy`, `asia-south1`):** Cleanup policy keeps the latest 5 versions and deletes older/untagged images after 7 days (`infra/ar-cleanup-policy.json`).
 - **Storage TTL:** 24-hour GCS lifecycle delete + Firestore `expire_at` TTL prevents idle storage growth.
-- **Model Tiering:** Flash-class `gemini-helium` default (`~$0.56` per 100 full workflow runs including Vision, ADK Search, 2 chat turns, and 1 min `gemini-live-1` audio).
+- **Model Tiering (Role-Based Gemini 4 Routing):** Heavy visual extraction uses `gemini-4-neon`, clinical Search grounding and risk synthesis use `gemini-4-carbon` (`thinking_level="low"`), routine multilingual Q&A uses fast `gemini-helium` (`thinking_budget=0`), bidirectional voice uses `gemini-live-1`, and studio narration uses `gemini-3.8-flash-tts`. All models remain overridable via environment variables (`GEMINI_VISION_MODEL`, `GEMINI_SEARCH_MODEL`, `GEMINI_VERIFY_MODEL`, `GEMINI_CHAT_MODEL`, `GEMINI_INTERACTIONS_MODEL`, `GEMINI_LIVE_MODEL`, `GEMINI_TTS_MODEL`).
 - **Estimated Monthly Total (low-to-moderate demo traffic):** `$0.66 – $4.32 USD/month`.
 
 ## ADR-006: Health Probe Standardization (`/health` vs `/healthz`)

@@ -27,17 +27,21 @@ class Settings(BaseSettings):
     app_name: str = "RxBridge AI"
     app_version: str = "1.0.0"
 
-    # Gemini API credentials (supports either env var name).
+    # Gemini API credentials & role-specific Gemini 4 model routing.
     google_api_key: str | None = Field(default=None)
     gemini_api_key: str | None = Field(default=None)
     gemini_model: str = Field(default="gemini-helium")
+    gemini_vision_model: str = Field(default="gemini-4-neon")
+    gemini_search_model: str = Field(default="gemini-4-carbon")
+    gemini_verify_model: str = Field(default="gemini-4-carbon")
+    gemini_chat_model: str | None = Field(default=None)
     gemini_live_model: str = Field(default="gemini-live-1")
     gemini_live_voice: str | None = Field(default=None)
     gemini_tts_model: str = Field(default="gemini-3.8-flash-tts")
     gemini_api_version: str = Field(default="v1beta")
-    # Optional secondary live Gemini Interactions API key/model (gemini-4-hydrogen resilience path).
+    # Optional secondary live Gemini Interactions API key/model resilience path.
     gemini_interactions_api_key: str | None = Field(default=None)
-    gemini_interactions_model: str = Field(default="gemini-4-hydrogen")
+    gemini_interactions_model: str = Field(default="gemini-helium")
 
     # Optional Google Cloud persistence.
     storage_mode: Literal["auto", "gcp", "local"] = Field(
@@ -112,6 +116,10 @@ class Settings(BaseSettings):
         if not key:
             return
         os.environ.setdefault("GOOGLE_API_KEY", key)
+
+    @property
+    def effective_chat_model(self) -> str:
+        return (self.gemini_chat_model or self.gemini_model).strip() or "gemini-helium"
 
     @property
     def mode(self) -> Literal["live", "demo"]:

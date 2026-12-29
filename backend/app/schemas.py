@@ -87,6 +87,7 @@ class HealthResponse(BaseModel):
     version: str = "1.0.0"
     gemini_mode: AppMode | None = None
     storage_backend: Literal["gcp", "local"] | None = None
+    models: dict[str, str] | None = None
 
 
 class DemoScenarioSummary(BaseModel):

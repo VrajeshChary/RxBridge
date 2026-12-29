@@ -239,7 +239,12 @@ async def extract_prescription(
             label="Gemini 4 Vision Extraction" if active_mode == "live" else "Offline PDF/Image Parser",
             duration_ms=extract_ms,
             status="ok" if active_mode == "live" else "fallback",
-            detail=f"Extracted {len(drugs)} medication(s) and {len(strip_items)} strip(s); merged {dedup_summary.duplicates_merged} duplicate(s).",
+            detail=(
+                f"Extracted {len(drugs)} medication(s) and {len(strip_items)} strip(s) via {settings.gemini_vision_model}; "
+                f"merged {dedup_summary.duplicates_merged} duplicate(s)."
+                if active_mode == "live"
+                else f"Extracted {len(drugs)} medication(s) and {len(strip_items)} strip(s); merged {dedup_summary.duplicates_merged} duplicate(s)."
+            ),
         ),
     ]
 

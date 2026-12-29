@@ -121,6 +121,7 @@ export const HealthResponseSchema = z.object({
   mode: AppModeSchema,
   storage: StorageBackendSchema,
   version: z.string(),
+  models: z.record(z.string(), z.string()).optional(),
 });
 
 export const DemoScenarioSummarySchema = z.object({

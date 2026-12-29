@@ -66,10 +66,16 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     except Exception:
         pass
     logging.getLogger("rxbridge.startup").info(
-        "RxBridge AI started mode=%s storage=%s version=%s",
+        "RxBridge AI started mode=%s storage=%s version=%s vision=%s search=%s verify=%s chat=%s live=%s tts=%s",
         settings.mode,
         settings.storage_backend,
         settings.app_version,
+        settings.gemini_vision_model,
+        settings.gemini_search_model,
+        settings.gemini_verify_model,
+        settings.effective_chat_model,
+        settings.gemini_live_model,
+        settings.gemini_tts_model,
     )
     yield
     await shutdown_active_voice_sockets()
@@ -147,6 +153,14 @@ def create_app() -> FastAPI:
             version=settings.app_version,
             gemini_mode=settings.mode,
             storage_backend="gcp" if settings.storage_backend == "firestore" else "local",
+            models={
+                "vision": settings.gemini_vision_model,
+                "search": settings.gemini_search_model,
+                "verify": settings.gemini_verify_model,
+                "chat": settings.effective_chat_model,
+                "live_voice": settings.gemini_live_model,
+                "tts": settings.gemini_tts_model,
+            },
         )
 
     @app.get("/healthz", response_model=HealthResponse, tags=["Health"])

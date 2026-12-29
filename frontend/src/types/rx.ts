@@ -97,6 +97,7 @@ export interface HealthResponse {
   mode: AppMode;
   storage: StorageBackend;
   version: string;
+  models?: Record<string, string>;
 }
 
 export interface DemoScenarioSummary {

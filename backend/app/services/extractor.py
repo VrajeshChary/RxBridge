@@ -814,7 +814,7 @@ async def _call_gemini_extraction(
     strip_uploads: list[ValidatedUpload],
     settings: Settings,
 ) -> _RawGeminiExtraction:
-    """Call Gemini 4 Vision (gemini-helium default) with retries; raises LiveUpstreamError on failure."""
+    """Call Gemini 4 Vision (gemini-4-neon default) with retries; raises LiveUpstreamError on failure."""
     from google import genai  # type: ignore[import-untyped]
     from google.genai import types  # type: ignore[import-untyped]
 
@@ -868,7 +868,7 @@ async def _call_gemini_extraction(
         try:
             response = await asyncio.to_thread(
                 client.models.generate_content,
-                model=settings.gemini_model,
+                model=settings.gemini_vision_model,
                 contents=[types.Content(role="user", parts=parts)],
                 config=types.GenerateContentConfig(
                     system_instruction=system_instruction,

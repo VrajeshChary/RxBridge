@@ -198,6 +198,14 @@ async def lookup_openfda_label(
         return None
 
 
+def thinking_config_for_model(model: str, types: Any) -> Any:
+    """Return compatible ThinkingConfig per Gemini 4 model family."""
+    model_low = (model or "").lower()
+    if "carbon" in model_low or "neon" in model_low:
+        return types.ThinkingConfig(thinking_level="low")
+    return types.ThinkingConfig(thinking_budget=0)
+
+
 async def run_isolated_adk_search(
     molecule_names: list[str],
     settings: Settings,
@@ -221,7 +229,7 @@ async def run_isolated_adk_search(
 
         search_agent = Agent(
             name="rxbridge_safety_search",
-            model=settings.gemini_model,
+            model=settings.gemini_search_model,
             description="Looks up official adult daily limits and interactions via Google Search.",
             instruction=(
                 "Use Google Search to return at most 3 short plain-text bullet points summarizing "
@@ -415,11 +423,11 @@ async def _run_live_dynamic_verification(
             search_resp = await asyncio.wait_for(
                 asyncio.to_thread(
                     client.models.generate_content,
-                    model=settings.gemini_model,
+                    model=settings.gemini_search_model,
                     contents=search_prompt,
                     config=types.GenerateContentConfig(
                         tools=[types.Tool(google_search=types.GoogleSearch())],
-                        thinking_config=types.ThinkingConfig(thinking_budget=0),
+                        thinking_config=thinking_config_for_model(settings.gemini_search_model, types),
                         temperature=0.0,
                     ),
                 ),
@@ -475,12 +483,12 @@ async def _run_live_dynamic_verification(
             synth_resp = await asyncio.wait_for(
                 asyncio.to_thread(
                     client.models.generate_content,
-                    model=settings.gemini_model,
+                    model=settings.gemini_verify_model,
                     contents=synth_prompt,
                     config=types.GenerateContentConfig(
                         response_mime_type="application/json",
                         response_schema=_LiveVerificationSynthesis,
-                        thinking_config=types.ThinkingConfig(thinking_budget=0),
+                        thinking_config=thinking_config_for_model(settings.gemini_verify_model, types),
                         temperature=0.0,
                     ),
                 ),
@@ -970,7 +978,10 @@ async def verify_regimen_with_telemetry(
                 label="Gemini + Search Grounding",
                 duration_ms=round((time.perf_counter() - t_ground) * 1000.0, 2),
                 status="ok",
-                detail=f"{len(live_openfda_by_mol)} OpenFDA + {len(live_search_cites)} Search source(s).",
+                detail=(
+                    f"{settings.gemini_verify_model}: {len(live_openfda_by_mol)} OpenFDA + "
+                    f"{len(live_search_cites)} Search source(s)."
+                ),
             )
         )
     else:
