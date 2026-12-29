@@ -466,25 +466,25 @@ export const DEMO_SCENARIO_LABELS: Record<
   { shortTitle: string; chipTitle: string; tag: string; blurb: string }
 > = {
   "scenario-a": {
-    shortTitle: "Scenario A",
-    chipTitle: "Duplicate Trap",
-    tag: "FDC Overlap",
+    shortTitle: "Polypharmacy",
+    chipTitle: "Paracetamol Overlap",
+    tag: "Duplicate Ingredient",
     blurb:
-      "Dolo 650, Calpol 500, and Combiflam. Exposes hidden Paracetamol load across three brands.",
+      "Dolo 650, Calpol 500, and Combiflam prescribed together — detects 3,775 mg/day combined Paracetamol against the 4,000 mg adult limit.",
   },
   "scenario-b": {
-    shortTitle: "Scenario B",
-    chipTitle: "Messy Handwriting",
-    tag: "HITL Gate",
+    shortTitle: "Handwriting",
+    chipTitle: "Unclear Entry",
+    tag: "Handwriting Review",
     blurb:
-      "Low-confidence antibiotic line (62%). Blocks verification until you inspect the box and confirm.",
+      "Faint Augmentin 625 entry requiring confirmation before safety checks run, plus as-needed fever medication.",
   },
   "scenario-c": {
-    shortTitle: "Scenario C",
+    shortTitle: "Pharmacy Audit",
     chipTitle: "Strip Mismatch",
     tag: "Dispensing Check",
     blurb:
-      "Metformin 500mg prescribed against a Metformin 1000mg physical blister strip.",
+      "Compares prescribed Metformin 500 mg against a dispensed Glycomet 1000 SR strip to catch double-strength errors.",
   },
 };
 

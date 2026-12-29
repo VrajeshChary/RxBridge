@@ -6,11 +6,9 @@ import {
 } from "lucide-react";
 import type {
   AppMode,
-  ScenarioId,
   SessionState,
   WorkflowStep,
 } from "../types/rx";
-import { DEMO_SCENARIO_LABELS } from "../lib/domain";
 
 export interface HeaderProps {
   mode: AppMode | null;
@@ -18,21 +16,13 @@ export interface HeaderProps {
   session: SessionState | null;
   largeText: boolean;
   ephemeral: boolean;
-  isLoadingScenario: ScenarioId | null;
   isWiping: boolean;
   onSelectStep: (step: WorkflowStep) => void;
-  onLaunchDemo: (scenarioId: ScenarioId) => void;
   onToggleLargeText: () => void;
   onToggleEphemeral: () => void;
   onWipeData: () => void;
   onGoHome: () => void;
 }
-
-const SCENARIO_ORDER: readonly ScenarioId[] = [
-  "scenario-a",
-  "scenario-b",
-  "scenario-c",
-];
 
 const STEPS: ReadonlyArray<{ id: WorkflowStep; num: string; label: string }> = [
   { id: "upload", num: "1", label: "Upload" },
@@ -47,10 +37,8 @@ export function Header({
   session,
   largeText,
   ephemeral,
-  isLoadingScenario,
   isWiping,
   onSelectStep,
-  onLaunchDemo,
   onToggleLargeText,
   onToggleEphemeral,
   onWipeData,
@@ -140,7 +128,7 @@ export function Header({
                       : "h-1.5 w-1.5 rounded-full bg-ink-subtle"
                   }
                 />
-                {mode === "live" ? "Live" : "Demo"}
+                {mode === "live" ? "Live" : "Offline"}
               </span>
             )}
           </div>
@@ -203,9 +191,9 @@ export function Header({
         </div>
       </div>
 
-      {/* Row 2: Persistent 4-step workflow stepper + Judge Demo bar */}
+      {/* Row 2: Persistent 4-step workflow stepper */}
       <div className="border-t border-border bg-surface/80">
-        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-2 sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-7xl items-center px-4 py-2 sm:px-6 lg:px-8">
           {/* 4-step horizontal stepper */}
           <nav
             aria-label="Workflow steps"
@@ -261,36 +249,6 @@ export function Header({
               );
             })}
           </nav>
-
-          {/* 1-click Judge Demo scenario switcher */}
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5">
-            <span className="shrink-0 pr-1 text-[0.7rem] font-semibold uppercase tracking-wider text-ink-subtle">
-              Judge demo:
-            </span>
-            {SCENARIO_ORDER.map((id) => {
-              const meta = DEMO_SCENARIO_LABELS[id];
-              const isCurrent = session?.scenario_id === id;
-              const isBusy = isLoadingScenario === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  disabled={isLoadingScenario !== null}
-                  onClick={() => onLaunchDemo(id)}
-                  data-testid={`header-demo-${id}`}
-                  className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-md border px-2.5 py-1 text-[0.75rem] font-medium transition-colors disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal ${
-                    isCurrent
-                      ? "border-teal bg-teal-tint text-teal-dark"
-                      : "border-border bg-canvas text-ink hover:border-border-strong hover:bg-surface-muted"
-                  }`}
-                >
-                  <span>
-                    {isBusy ? "Loading..." : `${meta.shortTitle}: ${meta.chipTitle}`}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
         </div>
       </div>
     </header>

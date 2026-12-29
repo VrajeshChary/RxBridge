@@ -204,4 +204,33 @@ describe("AuditRoom", () => {
     fireEvent.click(screen.getByTestId("audit-retry-btn"));
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
+
+  it("allows adding a manual medication (without drawing a stray SVG box) and removing it cleanly", () => {
+    render(
+      <AuditRoom
+        session={makeSession()}
+        isConfirming={false}
+        isUploadingStrips={false}
+        hitlError={null}
+        actionError={null}
+        onConfirmSession={vi.fn()}
+        onUploadStrips={vi.fn()}
+        onClearErrors={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Extracted medications (2)")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("add-manual-drug-btn"));
+    expect(screen.getByText("Extracted medications (3)")).toBeInTheDocument();
+    // Blank manual entry locks submit until named & confirmed
+    expect(screen.getByTestId("confirm-and-check-safety")).toBeDisabled();
+    // Only the 2 OCR drugs render bounding boxes in SVG
+    expect(screen.getByTestId("bbox-svg-overlay").querySelectorAll("g").length).toBe(2);
+
+    // Remove the newly added manual row
+    const removeButtons = screen.getAllByRole("button", { name: /^Remove/i });
+    expect(removeButtons.length).toBe(3);
+    fireEvent.click(removeButtons[2]!);
+    expect(screen.getByText("Extracted medications (2)")).toBeInTheDocument();
+  });
 });

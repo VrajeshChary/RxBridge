@@ -529,14 +529,14 @@ export function UploadPanel({
         </div>
       )}
 
-      {/* Judge Demo Mode 3-card launch grid */}
+      {/* Sample clinical cases for first-time exploration */}
       <div className="mt-12">
         <div className="mb-4">
           <h2 className="text-[1.25rem] font-semibold tracking-[-0.02em] text-ink">
-            Judge demo scenarios
+            Try a sample clinical case
           </h2>
           <p className="text-muted-accessible mt-1 text-[0.88rem] text-ink-muted">
-            Run a sample prescription audit offline with pre-aligned bounding boxes.
+            No prescription on hand? Open a real-world sample to inspect extraction, dose math, and strip verification.
           </p>
         </div>
 
@@ -571,7 +571,7 @@ export function UploadPanel({
                 </div>
 
                 <div className="mt-5 flex items-center justify-between border-t border-border pt-3 text-[0.82rem] font-semibold text-teal-dark">
-                  <span>{isBusy ? "Loading scenario..." : "Run scenario"}</span>
+                  <span>{isBusy ? "Opening sample..." : "Open sample"}</span>
                   <ArrowRight
                     className="h-4 w-4 transition-transform group-hover:translate-x-1"
                     aria-hidden="true"

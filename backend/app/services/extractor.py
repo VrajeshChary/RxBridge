@@ -363,17 +363,17 @@ def compute_unconfirmed_ids(
 
 
 def get_demo_scenarios() -> list[DemoScenarioSummary]:
-    """Return metadata for the three deterministic Judge Demo scenarios."""
+    """Return metadata for the three real-world sample clinical cases."""
     return [
         DemoScenarioSummary(
             id="scenario-a",
-            title="Scenario A: Hidden Paracetamol Triple-Overlap",
+            title="Paracetamol Multi-Brand Overlap",
             subtitle="Dolo 650 + Calpol 500 + Combiflam + Pan-D",
             description=(
                 "Polypharmacy prescription hiding Paracetamol across three separate brands. "
-                "The deterministic FDC engine flags 3,775 mg/day total load (94% of the 4,000 mg adult max)."
+                "Calculates 3,775 mg/day combined active load against the 4,000 mg adult limit."
             ),
-            highlight_tag="FDC Overlap Alert",
+            highlight_tag="Duplicate Ingredient",
             expected_gate=False,
             expected_alert_type="DUPLICATE_MOLECULE",
             rx_image_url=f"/api/samples/{SAMPLE_FILENAMES['scenario-a-rx']}",
@@ -381,13 +381,13 @@ def get_demo_scenarios() -> list[DemoScenarioSummary]:
         ),
         DemoScenarioSummary(
             id="scenario-b",
-            title="Scenario B: Low-Confidence Handwritten Gate",
+            title="Unclear Handwritten Prescription",
             subtitle="Smudged Augmentin 625 + Pan-D + SOS Dolo 650",
             description=(
-                "Demonstrates INV-01 HITL Hard Gate (HTTP 409) on a faint handwritten antibiotic line "
-                "(confidence 0.62) plus INV-05 routing of SOS fever medicine away from Morning."
+                "Faint handwritten antibiotic line requiring human confirmation before safety checks run, "
+                "plus as-needed fever medication routed away from fixed morning slots."
             ),
-            highlight_tag="HITL 409 Gate",
+            highlight_tag="Handwriting Review",
             expected_gate=True,
             expected_alert_type="HITL_CONFIRMATION_REQUIRED",
             rx_image_url=f"/api/samples/{SAMPLE_FILENAMES['scenario-b-rx']}",
@@ -395,13 +395,13 @@ def get_demo_scenarios() -> list[DemoScenarioSummary]:
         ),
         DemoScenarioSummary(
             id="scenario-c",
-            title="Scenario C: Blister-Strip Strength Mismatch",
+            title="Blister Strip Strength Mismatch",
             subtitle="Rx Metformin 500mg vs Strip Metformin 1000mg",
             description=(
-                "Compares a verified chronic-care prescription against photographed blister strips. "
-                "Flags Glycomet 1000 SR as a critical strength mismatch while confirming Amlong 5."
+                "Compares a chronic-care prescription against dispensed blister strips. "
+                "Flags Glycomet 1000 SR as a double-strength mismatch while confirming Amlong 5."
             ),
-            highlight_tag="Strip Mismatch",
+            highlight_tag="Dispensing Check",
             expected_gate=False,
             expected_alert_type="STRENGTH_MISMATCH",
             rx_image_url=f"/api/samples/{SAMPLE_FILENAMES['scenario-c-rx']}",
@@ -691,7 +691,7 @@ def build_demo_session(
         ),
         PipelineStageTiming(
             stage="demo_fixture",
-            label="Demo Fixture Load",
+            label="Sample Record Load",
             duration_ms=1.0,
             status="ok",
             detail=f"Loaded {len(drugs)} Rx item(s) and {len(strip_items)} strip item(s).",

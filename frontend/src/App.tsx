@@ -122,7 +122,7 @@ export function App() {
       setActiveStep("audit");
     } catch (err) {
       setGeneralError(
-        err instanceof Error ? err.message : "Unable to start demo scenario.",
+        err instanceof Error ? err.message : "Unable to open sample prescription.",
       );
       setActiveStep("upload");
     } finally {
@@ -265,10 +265,8 @@ export function App() {
         session={session}
         largeText={largeText}
         ephemeral={ephemeral}
-        isLoadingScenario={isLoadingScenario}
         isWiping={isWiping}
         onSelectStep={handleSelectStep}
-        onLaunchDemo={(id) => void handleLaunchDemo(id)}
         onToggleLargeText={() => setLargeText((prev) => !prev)}
         onToggleEphemeral={() => setEphemeral((prev) => !prev)}
         onWipeData={() => void handleWipeData()}

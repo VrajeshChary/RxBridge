@@ -13,7 +13,7 @@ RxBridge AI separates strict clinical arithmetic from probabilistic vision and l
 
 ## ADR-002: Live Production Deployment on `gdp-event-5oh2qd` (`asia-south1`)
 
-- **Status:** Accepted and live on revision `rxbridge-ai-00006-xxq` (`100%` traffic; rollback: `rxbridge-ai-00005-8jv`).
+- **Status:** Accepted and live on revision `rxbridge-ai-00007-bx8` (`100%` traffic; rollback: `rxbridge-ai-00006-xxq`).
 - **Date:** 2026-12-29.
 - **Primary URL:** `https://rxbridge-ai-441597538998.asia-south1.run.app`
 - **Canonical Alias:** `https://rxbridge-ai-5cdz7uoohq-el.a.run.app`
@@ -25,7 +25,7 @@ RxBridge AI separates strict clinical arithmetic from probabilistic vision and l
 
 ## ADR-003: Least-Privilege Runtime IAM (`rxbridge-run-sa`)
 
-Cloud Run revision `rxbridge-ai-00006-xxq` runs under the dedicated service account `rxbridge-run-sa@gdp-event-5oh2qd.iam.gserviceaccount.com` with only the minimal permissions required:
+Cloud Run revision `rxbridge-ai-00007-bx8` runs under the dedicated service account `rxbridge-run-sa@gdp-event-5oh2qd.iam.gserviceaccount.com` with only the minimal permissions required:
 
 | Role | Scope | Purpose |
 | :--- | :--- | :--- |

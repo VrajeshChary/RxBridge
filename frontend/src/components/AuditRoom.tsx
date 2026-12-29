@@ -12,9 +12,11 @@ import {
   Clock,
   GitMerge,
   Lock,
+  Plus,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
+  Trash2,
   Upload,
   ZoomIn,
   ZoomOut,
@@ -99,7 +101,55 @@ export function AuditRoom({
   const unconfirmedFlaggedIds = getUnconfirmedFlaggedIds(drugs);
   const serverBlockedIds = new Set(hitlError?.unconfirmed_item_ids ?? []);
   const totalBlockedCount = unconfirmedFlaggedIds.length;
-  const gateLocked = totalBlockedCount > 0;
+  const hasBlankName = drugs.some((d) => !isCancelledDrug(d) && d.brand_name.trim().length === 0);
+  const gateLocked = totalBlockedCount > 0 || drugs.length === 0 || hasBlankName;
+
+  function hasValidBox(box: readonly number[]): boolean {
+    return box.length === 4 && box[2]! > box[0]! && box[3]! > box[1]!;
+  }
+
+  function addManualMedication() {
+    onClearErrors();
+    const id = `manual-${Date.now()}`;
+    const nextDrug: ExtractedDrug = {
+      id,
+      brand_name: "",
+      dosage_strength: "",
+      frequency_raw: "OD",
+      frequency_normalized: "OD",
+      duration_days: null,
+      schedule: {
+        morning: 1,
+        afternoon: 0,
+        night: 0,
+        as_needed: false,
+        timing_bucket: "SCHEDULED",
+        food_relation: "after_food",
+      },
+      box_2d: [0, 0, 0, 0],
+      page_index: activePageIndex,
+      confidence: 1.0,
+      verified_by_human: false,
+      needs_review: true,
+      review_reasons: ["Added manually — enter medicine name and tap Confirm"],
+      component_molecules: [],
+    };
+    setDrugs((prev) => [...prev, nextDrug]);
+    setActiveDrugId(id);
+  }
+
+  function removeDrug(id: string) {
+    onClearErrors();
+    setDrugs((prev) => prev.filter((d) => d.id !== id));
+    setConfirmedAtMap((times) => {
+      const copy = { ...times };
+      delete copy[id];
+      return copy;
+    });
+    if (activeDrugId === id) {
+      setActiveDrugId(null);
+    }
+  }
 
   const pageUrls = session.image_urls;
   const currentImageUrl = pageUrls[activePageIndex] ?? pageUrls[0] ?? null;
@@ -437,6 +487,7 @@ export function AuditRoom({
                     data-testid="bbox-svg-overlay"
                   >
                     {drugsOnCurrentPage.map((drug, idx) => {
+                      if (!hasValidBox(drug.box_2d)) return null;
                       const rect = boxToSvgRect(drug.box_2d);
                       const cancelled = isCancelledDrug(drug);
                       const needsReview =
@@ -506,6 +557,7 @@ export function AuditRoom({
 
                   {/* Crisp HTML pill badges pinned to box top-left so typography never distorts with SVG aspect scaling */}
                   {drugsOnCurrentPage.map((drug, idx) => {
+                    if (!hasValidBox(drug.box_2d)) return null;
                     const rect = boxToSvgRect(drug.box_2d);
                     const needsReview =
                       drugRequiresHitlReview(drug) && !drug.verified_by_human;
@@ -633,19 +685,30 @@ export function AuditRoom({
 
         {/* RIGHT: Editable medication cards */}
         <div className="flex flex-col gap-3 md:col-span-6 lg:col-span-5">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-[1rem] font-semibold text-ink">
               Extracted medications ({drugs.length})
             </h2>
-            {drugs.some((d) => !d.verified_by_human) && (
+            <div className="flex items-center gap-3">
               <button
                 type="button"
-                onClick={confirmAllReady}
-                className="text-[0.78rem] font-semibold text-teal-dark hover:underline"
+                onClick={addManualMedication}
+                data-testid="add-manual-drug-btn"
+                className="inline-flex items-center gap-1 rounded-md border border-border-strong bg-canvas px-2.5 py-1 text-[0.76rem] font-semibold text-ink transition-colors hover:border-teal hover:text-teal-dark"
               >
-                Mark all confirmed
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Add medication</span>
               </button>
-            )}
+              {drugs.some((d) => !d.verified_by_human) && (
+                <button
+                  type="button"
+                  onClick={confirmAllReady}
+                  className="text-[0.78rem] font-semibold text-teal-dark hover:underline"
+                >
+                  Mark all confirmed
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="space-y-3">
@@ -765,29 +828,43 @@ export function AuditRoom({
                       )}
                     </div>
 
-                    {!cancelled && (
+                    <div className="flex items-center gap-1.5">
+                      {!cancelled && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleConfirmDrug(drug.id);
+                          }}
+                          data-testid={`confirm-drug-${drug.id}`}
+                          aria-pressed={drug.verified_by_human}
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[0.78rem] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
+                            drug.verified_by_human
+                              ? "border-teal bg-teal text-canvas hover:bg-teal-dark"
+                              : unconfirmedReview
+                                ? "border-amber bg-amber text-canvas hover:bg-amber/90"
+                                : "border-border-strong bg-surface text-ink hover:border-teal hover:text-teal-dark"
+                          }`}
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>
+                            {drug.verified_by_human ? "Confirmed" : "Confirm"}
+                          </span>
+                        </button>
+                      )}
                       <button
                         type="button"
+                        aria-label={`Remove ${drug.brand_name || "medication"}`}
+                        data-testid={`remove-drug-${drug.id}`}
                         onClick={(e) => {
                           e.stopPropagation();
-                          toggleConfirmDrug(drug.id);
+                          removeDrug(drug.id);
                         }}
-                        data-testid={`confirm-drug-${drug.id}`}
-                        aria-pressed={drug.verified_by_human}
-                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[0.78rem] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
-                          drug.verified_by_human
-                            ? "border-teal bg-teal text-canvas hover:bg-teal-dark"
-                            : unconfirmedReview
-                              ? "border-amber bg-amber text-canvas hover:bg-amber/90"
-                              : "border-border-strong bg-surface text-ink hover:border-teal hover:text-teal-dark"
-                        }`}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-canvas text-ink-subtle transition-colors hover:border-crimson-border/60 hover:bg-crimson-fill/50 hover:text-crimson"
                       >
-                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>
-                          {drug.verified_by_human ? "Confirmed" : "Confirm"}
-                        </span>
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
-                    )}
+                    </div>
                   </div>
 
                   {/* Review reasons & timestamp */}
@@ -947,14 +1024,22 @@ export function AuditRoom({
           <div className="mt-2 rounded-2xl border border-border-strong bg-surface p-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="text-[0.82rem]">
-                {gateLocked ? (
+                {drugs.length === 0 ? (
+                  <p className="font-semibold text-amber">
+                    Add at least one medication to run safety checks.
+                  </p>
+                ) : hasBlankName ? (
+                  <p className="font-semibold text-amber">
+                    Enter a medicine name for every added row before checking safety.
+                  </p>
+                ) : totalBlockedCount > 0 ? (
                   <p className="font-semibold text-amber">
                     Confirm {totalBlockedCount} amber{" "}
                     {totalBlockedCount === 1 ? "row" : "rows"} to unlock safety verification.
                   </p>
                 ) : (
                   <p className="font-semibold text-teal-dark">
-                    All flagged rows verified. Ready for FDC, interaction, and strip analysis.
+                    All flagged rows verified. Ready for molecule, interaction, and strip analysis.
                   </p>
                 )}
               </div>
