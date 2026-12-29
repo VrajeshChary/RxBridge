@@ -4,6 +4,8 @@ import { cleanup } from "@testing-library/react";
 
 // Safe jsdom stubs for Framer Motion (whileInView / useScroll) and WebGLHeroCanvas
 if (typeof window !== "undefined") {
+  window.scrollTo = () => {};
+
   if (typeof window.matchMedia !== "function") {
     Object.defineProperty(window, "matchMedia", {
       writable: true,
