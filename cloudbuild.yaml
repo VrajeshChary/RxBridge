@@ -6,7 +6,7 @@
 #
 # Notes:
 # 1. For manual runs, pass --region and SHORT_SHA explicitly:
-#    gcloud builds submit --config cloudbuild.yaml --region=asia-south1 --substitutions=SHORT_SHA=manual --project=gemini-sprints26hyd-1338 .
+#    gcloud builds submit --config cloudbuild.yaml --region=asia-south1 --substitutions=SHORT_SHA=manual --project=gdp-event-5oh2qd .
 # 2. Probes target /health because Cloud Run GFE reserves /healthz on *.run.app.
 # 3. Secret Manager secret ${_GEMINI_SECRET} maps to GEMINI_API_KEY.
 
@@ -16,9 +16,9 @@ substitutions:
   _SERVICE: rxbridge-ai
   _GEMINI_SECRET: gemini-api-key
   _STORAGE_BACKEND: gcp
-  _GCS_BUCKET_NAME: rxbridge-uploads-gemini-sprints26hyd-1338
+  _GCS_BUCKET_NAME: rxbridge-uploads-gdp-event-5oh2qd
   _FIRESTORE_DATABASE: "(default)"
-  _ALLOWED_ORIGINS: "https://rxbridge-ai-897211380135.asia-south1.run.app,https://rxbridge-ai-c7w5cy2f4q-el.a.run.app"
+  _ALLOWED_ORIGINS: "https://rxbridge-ai-441597538998.asia-south1.run.app,https://rxbridge-ai-5cdz7uoohq-el.a.run.app"
   _EPHEMERAL_TTL_SECONDS: "1800"
   _RATE_LIMIT_PER_MINUTE: "20"
   _GEMINI_MODEL: gemini-helium
@@ -94,6 +94,7 @@ steps:
       - --project=$PROJECT_ID
       - --platform=managed
       - --port=8080
+      - --service-account=rxbridge-run-sa@$PROJECT_ID.iam.gserviceaccount.com
       - --allow-unauthenticated
       - --session-affinity
       - --cpu-boost

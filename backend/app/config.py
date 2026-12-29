@@ -82,8 +82,8 @@ class Settings(BaseSettings):
             "http://127.0.0.1:5173",
             "http://localhost:8080",
             "http://127.0.0.1:8080",
-            "https://rxbridge-ai-897211380135.asia-south1.run.app",
-            "https://rxbridge-ai-c7w5cy2f4q-el.a.run.app",
+            "https://rxbridge-ai-441597538998.asia-south1.run.app",
+            "https://rxbridge-ai-5cdz7uoohq-el.a.run.app",
         ],
         validation_alias=AliasChoices("CORS_ORIGINS", "ALLOWED_ORIGINS"),
     )

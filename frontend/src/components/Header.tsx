@@ -95,7 +95,7 @@ export function Header({
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-white/85 backdrop-blur-md no-print">
+    <header className="relative md:sticky md:top-0 z-40 border-b border-border bg-white/85 backdrop-blur-md no-print">
       {/* Row 1: Brand, status pill, accessibility & privacy controls */}
       <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-2 px-5 py-2.5 md:px-10 md:py-3">
         <button
