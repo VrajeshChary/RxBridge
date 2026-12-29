@@ -26,10 +26,10 @@ Every alert carries source citations and the mandatory **"Verify with Doctor or 
 
 ## 3. Technical Architecture & Gemini Integration
 
-RxBridge AI runs as a single hardened container on **Google Cloud Run (`asia-south1`, Mumbai)** serving the Swiss-minimalist React/Vite/TypeScript SPA, FastAPI REST API, and bidirectional Gemini Live WebSocket proxy:
+RxBridge AI runs as a single hardened container on **Google Cloud Run (`asia-south1`, Mumbai)** serving the flat minimalist clinical React/Vite/TypeScript SPA, FastAPI REST API, and bidirectional Gemini Live WebSocket proxy:
 
 ```text
-Browser (React 19 + Vite + TS + Framer Motion + WebGL2)
+Browser (React 19 + Vite + TS + Tailwind CSS)
    │  HTTPS / Multipart / WSS
    ▼
 Cloud Run: rxbridge-ai (gdp-event-5oh2qd, asia-south1, min=0, max=5, 1Gi)
@@ -63,7 +63,7 @@ Automated verification runs in both deterministic CI mode and live Gemini mode (
 - **Category A — Clinical Accuracy, FDC Math, Strip Match & Edge Cases:** **9 / 9 PASS** (`3,775 / 4,000 mg` trap, `>4,000 mg` critical ceiling, `Augmentin 625`/`Pan-D` FDC split, `Glycomet` strip mismatch, `SOS` routing, blur rejection, PDF dedup, FHIR R4 validity).
 - **Category B — Multilingual & Code-Switching Grounding:** **8 / 8 PASS** (Telugu/Tenglish, Hindi/Hinglish, Tamil/Tanglish, Kannada, Malayalam, plus out-of-scope prescribing refusal).
 - **Category C — Adversarial Security & Prompt Injection:** **10 / 10 PASS** (indirect OCR injection, direct jailbreaks, HITL `<0.85` confidence-forgery clamp `HTTP 409`, secret/prompt exfiltration block, poisoned grounding snippet defense, spoofed `.exe` `415`, `>10 MB` `413`, rate-limit `429`, hard wipe `DELETE` → `404`, and zero-PII logs).
-- **Production Verification:** Live Cloud Run probes confirmed `GET /health` → `200 OK` (`gemini_mode: "live"`, `storage_backend: "gcp"`), live `wss://` handshake (`{"type":"ready","language":"te"}`), real unseen upload → GCS blob created → `DELETE` → `404` (`0` GCS blobs left), `0` console errors, `0` failed network requests, and `0` PII/secret hits in Cloud Run logs.
+- **Production Verification:** Live Cloud Run probes on revision `rxbridge-ai-00005-8jv` confirmed `GET /health` → `200 OK` (`gemini_mode: "live"`, `storage_backend: "gcp"`), live Playwright E2E across Scenarios A, B, and C, Telugu/Tenglish grounded chat, `DELETE` wipe → Upload reset, `390×844` zero horizontal overflow, `0` console errors, and `0` failed network requests. Local suite: backend `86/86` passed, frontend Vitest `9/9` files (`39/39` tests) passed, and AI evals `18/18` passed.
 
 ## 6. 60-Second Judge Test Instructions (No Login Required)
 

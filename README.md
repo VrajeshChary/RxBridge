@@ -2,14 +2,14 @@
 
 RxBridge AI converts prescription photos, discharge PDFs, and medicine blister strips into human-verified medication schedules, duplicate-molecule safety alerts, ABDM-ready FHIR R4 bundles, and multilingual live voice guidance. When `GEMINI_API_KEY` is unset locally, the app runs offline in Judge Demo Mode; in production on Google Cloud Run, it runs live Gemini 4 Vision (`gemini-helium`), isolated Google ADK Search grounding, OpenFDA lookups, and Gemini Live API (`gemini-live-1`) audio streaming over `wss://`.
 
-**Tech stack:** React, Vite, TypeScript, Tailwind CSS, Framer Motion, WebGL2; Python, FastAPI, Pydantic v2; Gemini 4 Vision, Google ADK Search, OpenFDA, Gemini Live API; Cloud Run, Firestore Native, Cloud Storage, Secret Manager.
+**Tech stack:** React, Vite, TypeScript, Tailwind CSS; Python, FastAPI, Pydantic v2; Gemini 4 Vision, Google ADK Search, OpenFDA, Gemini Live API; Cloud Run, Firestore Native, Cloud Storage, Secret Manager.
 
 ## Live Production Deployment
 
 - **Live URL (no login required):** [https://rxbridge-ai-441597538998.asia-south1.run.app](https://rxbridge-ai-441597538998.asia-south1.run.app)
 - **Canonical Alias:** `https://rxbridge-ai-5cdz7uoohq-el.a.run.app`
 - **GCP Project & Region:** `gdp-event-5oh2qd` (`asia-south1`, Mumbai)
-- **Active Revision:** `rxbridge-ai-00003-zvq` (`100%` traffic; rollback: `rxbridge-ai-00002-hbx`)
+- **Active Revision:** `rxbridge-ai-00005-8jv` (`100%` traffic; rollback: `rxbridge-ai-00003-zvq`)
 - **Runtime Identity:** `rxbridge-run-sa@gdp-event-5oh2qd.iam.gserviceaccount.com` (least-privilege service account)
 - **Persistence:** Firestore Native `(default)` (`asia-south1`, 24-hour TTL on `sessions.expire_at`) and GCS `gs://rxbridge-uploads-gdp-event-5oh2qd` (uniform IAM, public access prevention, 24-hour auto-delete lifecycle)
 - **Live Health Probe:** `GET https://rxbridge-ai-441597538998.asia-south1.run.app/health` (`200 OK`, `gemini_mode: "live"`, `storage_backend: "gcp"`)
@@ -34,7 +34,7 @@ Open [https://rxbridge-ai-441597538998.asia-south1.run.app](https://rxbridge-ai-
 ## Gemini Integration & Architecture
 
 ```text
-Browser (React 19 + Vite + TypeScript + Framer Motion + WebGL2)
+Browser (React 19 + Vite + TypeScript + Tailwind CSS)
    │  HTTPS / Multipart / WSS
    ▼
 Cloud Run: rxbridge-ai (asia-south1, min=0, max=5, 1Gi, rxbridge-run-sa)
@@ -93,7 +93,7 @@ cd frontend && npx tsc --noEmit && npx vitest run && npm run build
 - **Teardown:** `.\infra\teardown.ps1 -Confirm` (add `-DeleteService` to delete `rxbridge-ai`).
 - **Rollback command:**
   ```bash
-  gcloud run services update-traffic rxbridge-ai --to-revisions=rxbridge-ai-00002-hbx=100 --region=asia-south1 --project=gdp-event-5oh2qd --quiet
+  gcloud run services update-traffic rxbridge-ai --to-revisions=rxbridge-ai-00003-zvq=100 --region=asia-south1 --project=gdp-event-5oh2qd --quiet
   ```
 
 ## Safety Disclaimer

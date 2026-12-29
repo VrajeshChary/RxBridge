@@ -5,7 +5,6 @@ import {
   type MouseEvent as ReactMouseEvent,
   type WheelEvent,
 } from "react";
-import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertTriangle,
   ArrowRight,
@@ -37,7 +36,6 @@ import {
   isCancelledDrug,
 } from "../lib/domain";
 import { resolveAssetUrl } from "../lib/api";
-import { SPRING_SNAPPY, SWISS_EASE } from "../lib/motion";
 import { PipelineTrace } from "./PipelineTrace";
 
 export interface AuditRoomProps {
@@ -221,20 +219,14 @@ export function AuditRoom({
   const dedup = session.dedup_summary;
 
   return (
-    <motion.section
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, ease: SWISS_EASE }}
-      className="mx-auto max-w-[1360px] px-5 py-10 md:px-10 md:py-14"
-    >
-      {/* Swiss header row */}
-      <div className="mb-8 flex flex-col gap-4 border-b border-border pb-6 sm:flex-row sm:items-end sm:justify-between">
+    <section className="rx-fade-in mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      {/* Header row */}
+      <div className="mb-5 flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="type-eyebrow mb-2">
-            STEP 02 · HUMAN-IN-THE-LOOP VERIFICATION
-          </p>
-          <h1 className="type-section">Audit Room</h1>
-          <p className="type-body text-muted-accessible mt-2">
+          <h1 className="text-[1.5rem] font-semibold tracking-[-0.025em] text-ink sm:text-[1.75rem]">
+            Audit Room
+          </h1>
+          <p className="text-muted-accessible mt-1 text-[0.88rem] text-ink-muted">
             Match each bounding box to its row and confirm every amber entry before safety checks run.
           </p>
         </div>
@@ -242,10 +234,10 @@ export function AuditRoom({
         <div className="flex flex-wrap items-center gap-2">
           <span
             data-testid="hitl-gate-counter"
-            className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 font-mono text-[0.78rem] font-semibold tabular-nums transition-colors duration-150 ${
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[0.8rem] font-semibold tabular-nums ${
               gateLocked
                 ? "border-amber-border bg-amber-fill text-amber"
-                : "border-teal/35 bg-teal-tint text-teal-dark"
+                : "border-teal/30 bg-teal-tint text-teal-dark"
             }`}
           >
             {gateLocked ? (
@@ -271,7 +263,7 @@ export function AuditRoom({
 
       {/* Active verification pipeline trace while confirming */}
       {isConfirming && (
-        <div className="mb-6">
+        <div className="mb-5">
           <PipelineTrace mode="active" activePhase="confirm" />
         </div>
       )}
@@ -280,19 +272,17 @@ export function AuditRoom({
       {dedup.duplicates_merged > 0 && (
         <div
           data-testid="dedup-summary-banner"
-          className="mb-6 flex items-start gap-3 border border-teal/30 bg-teal-tint/60 px-4 py-3 text-[0.85rem] text-ink"
+          className="mb-5 flex items-start gap-3 rounded-xl border border-teal/25 bg-teal-tint/60 px-4 py-3 text-[0.85rem] text-ink"
         >
           <GitMerge className="mt-0.5 h-4 w-4 shrink-0 text-teal-dark" aria-hidden="true" />
           <div>
             <span className="font-semibold text-teal-dark">
               Multi-page deduplication applied:
             </span>{" "}
-            Merged <span className="font-mono tabular-nums">{dedup.duplicates_merged}</span>{" "}
-            duplicate {dedup.duplicates_merged === 1 ? "entry" : "entries"} across{" "}
-            <span className="font-mono tabular-nums">{dedup.pages_processed}</span>{" "}
-            {dedup.pages_processed === 1 ? "page" : "pages"} (
-            <span className="font-mono tabular-nums">{dedup.raw_items_found}</span> raw lines
-            found).
+            Merged {dedup.duplicates_merged} duplicate{" "}
+            {dedup.duplicates_merged === 1 ? "entry" : "entries"} across{" "}
+            {dedup.pages_processed} {dedup.pages_processed === 1 ? "page" : "pages"}{" "}
+            ({dedup.raw_items_found} raw lines found).
           </div>
         </div>
       )}
@@ -302,12 +292,12 @@ export function AuditRoom({
         <div
           role="alert"
           data-testid="hitl-server-error"
-          className="mb-6 flex items-start gap-3 border border-amber-border bg-amber-fill px-4 py-3 text-[0.88rem] text-ink"
+          className="mb-5 flex items-start gap-3 rounded-xl border border-amber-border bg-amber-fill px-4 py-3 text-[0.88rem] text-ink"
         >
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber" aria-hidden="true" />
           <div>
             <p className="font-semibold">{hitlError.detail}</p>
-            <p className="mt-1 font-mono text-[0.78rem] text-ink-muted">
+            <p className="mt-1 text-[0.8rem] text-ink-muted">
               Unconfirmed IDs: {hitlError.unconfirmed_item_ids.join(", ")}
             </p>
           </div>
@@ -318,7 +308,7 @@ export function AuditRoom({
         <div
           role="alert"
           data-testid="audit-action-error"
-          className="mb-6 flex flex-wrap items-center justify-between gap-3 border border-crimson-border/60 bg-crimson-fill px-4 py-3 text-[0.88rem] text-crimson"
+          className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-crimson-border/50 bg-crimson-fill px-4 py-3 text-[0.88rem] text-crimson"
         >
           <span>{actionError}</span>
           {actionErrorRetryable && (
@@ -327,7 +317,7 @@ export function AuditRoom({
               disabled={isConfirming}
               onClick={() => onConfirmSession(drugs)}
               data-testid="audit-retry-btn"
-              className="inline-flex shrink-0 items-center gap-1.5 border border-ink bg-ink px-3 py-1.5 text-[0.8rem] font-semibold text-canvas transition-all duration-150 hover:border-teal hover:bg-teal active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:opacity-50"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[0.8rem] font-semibold text-canvas transition-colors hover:bg-teal disabled:opacity-50"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Retry</span>
@@ -336,12 +326,12 @@ export function AuditRoom({
         </div>
       )}
 
-      {/* 12-column Swiss split-screen workspace */}
-      <div className="grid grid-cols-4 items-start gap-x-6 gap-y-8 md:grid-cols-12">
-        {/* LEFT: Interactive prescription canvas + aligned SVG bounding boxes */}
-        <div className="col-span-4 flex flex-col gap-5 md:col-span-7">
-          <div className="overflow-hidden border border-border bg-canvas">
-            {/* Architectural viewer toolbar */}
+      {/* Split-screen workspace */}
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-12">
+        {/* LEFT: Image viewer + aligned SVG bounding boxes */}
+        <div className="flex flex-col gap-4 md:col-span-6 lg:col-span-7">
+          <div className="overflow-hidden rounded-2xl border border-border bg-canvas">
+            {/* Viewer toolbar */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface px-4 py-2.5">
               <div className="flex items-center gap-1.5 overflow-x-auto">
                 {pageUrls.length > 0 ? (
@@ -354,24 +344,24 @@ export function AuditRoom({
                         setZoom(1);
                         setPan({ x: 0, y: 0 });
                       }}
-                      className={`border px-2.5 py-1 font-mono text-[0.75rem] font-medium tabular-nums transition-colors duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
+                      className={`rounded-md px-2.5 py-1 text-[0.78rem] font-medium transition-colors ${
                         activePageIndex === idx
-                          ? "border-border-strong bg-canvas text-ink"
-                          : "border-transparent text-ink-muted hover:border-border hover:text-ink"
+                          ? "bg-canvas text-ink ring-1 ring-border-strong"
+                          : "text-ink-muted hover:text-ink"
                       }`}
                     >
                       Page {idx + 1}
                     </button>
                   ))
                 ) : (
-                  <span className="font-mono text-[0.75rem] font-medium uppercase tracking-wider text-ink-subtle">
+                  <span className="text-[0.8rem] font-medium text-ink-subtle">
                     Source image
                   </span>
                 )}
                 {(session.quality_check.rotation_applied_degrees ?? 0) !== 0 && (
                   <span
                     data-testid="rotation-applied-badge"
-                    className="ml-1 border border-border bg-surface-muted px-2 py-0.5 font-mono text-[0.7rem] font-medium tabular-nums text-ink-muted"
+                    className="ml-1 rounded-full bg-surface-muted px-2 py-0.5 text-[0.7rem] font-medium text-ink-muted"
                   >
                     Rotated {session.quality_check.rotation_applied_degrees}° upright
                   </span>
@@ -383,18 +373,18 @@ export function AuditRoom({
                   type="button"
                   onClick={() => handleZoomDelta(-0.25)}
                   aria-label="Zoom out"
-                  className="inline-flex h-8 w-8 items-center justify-center border border-border bg-canvas text-ink transition-colors duration-150 hover:border-teal hover:bg-surface-muted active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-canvas text-ink hover:bg-surface-muted"
                 >
                   <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
-                <span className="min-w-[3.4rem] text-center font-mono text-[0.76rem] font-semibold tabular-nums text-ink">
+                <span className="min-w-[3.2rem] text-center text-[0.78rem] font-semibold tabular-nums text-ink">
                   {Math.round(zoom * 100)}%
                 </span>
                 <button
                   type="button"
                   onClick={() => handleZoomDelta(0.25)}
                   aria-label="Zoom in"
-                  className="inline-flex h-8 w-8 items-center justify-center border border-border bg-canvas text-ink transition-colors duration-150 hover:border-teal hover:bg-surface-muted active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-canvas text-ink hover:bg-surface-muted"
                 >
                   <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -405,7 +395,7 @@ export function AuditRoom({
                     setPan({ x: 0, y: 0 });
                   }}
                   aria-label="Reset zoom"
-                  className="ml-1 inline-flex h-8 items-center gap-1 border border-border bg-canvas px-2.5 text-[0.75rem] font-medium text-ink-muted transition-colors duration-150 hover:border-teal hover:bg-surface-muted hover:text-ink active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                  className="ml-1 inline-flex h-8 items-center gap-1 rounded-md border border-border bg-canvas px-2 text-[0.75rem] font-medium text-ink-muted hover:bg-surface-muted hover:text-ink"
                 >
                   <RotateCcw className="h-3 w-3" aria-hidden="true" />
                   <span>Reset</span>
@@ -420,7 +410,7 @@ export function AuditRoom({
               onMouseMove={handleMouseMove}
               onMouseUp={stopDrag}
               onMouseLeave={stopDrag}
-              className={`rx-canvas-grid relative flex min-h-[380px] items-center justify-center overflow-hidden p-5 ${
+              className={`rx-canvas-grid relative flex min-h-[340px] items-center justify-center overflow-hidden p-4 ${
                 zoom > 1 ? (isDragging ? "cursor-grabbing" : "cursor-grab") : ""
               }`}
             >
@@ -436,7 +426,7 @@ export function AuditRoom({
                     src={resolveAssetUrl(currentImageUrl)}
                     alt={`Prescription page ${activePageIndex + 1}`}
                     draggable={false}
-                    className="block max-h-[640px] w-auto max-w-full border border-border-strong bg-canvas"
+                    className="block max-h-[620px] w-auto max-w-full rounded-lg border border-border-strong bg-canvas"
                   />
                   {/* Aligned SVG bounding box overlay: preserveAspectRatio="none" fits rendered image bounds 1:1 */}
                   <svg
@@ -473,7 +463,7 @@ export function AuditRoom({
                       return (
                         <g
                           key={drug.id}
-                          className="pointer-events-auto cursor-pointer focus-visible:outline-none"
+                          className="pointer-events-auto cursor-pointer"
                           data-testid={`bbox-rect-${drug.id}`}
                           role="button"
                           tabIndex={0}
@@ -496,25 +486,18 @@ export function AuditRoom({
                             y={rect.y}
                             width={rect.width}
                             height={rect.height}
-                            rx={6}
+                            rx={8}
                             fill={fillColor}
-                            fillOpacity={isSelected ? 0.3 : 0.12}
+                            fillOpacity={isSelected ? 0.28 : 0.12}
                             stroke={strokeColor}
-                            strokeWidth={isSelected ? 4 : 2}
+                            strokeWidth={isSelected ? 3.5 : 2}
                             vectorEffect="non-scaling-stroke"
-                            style={{
-                              transition:
-                                "stroke-width 150ms ease, fill-opacity 150ms ease, stroke-opacity 150ms ease",
-                            }}
                             className={
-                              needsReview || isServerFlagged || isSelected
-                                ? "rx-bbox-pulse"
-                                : ""
+                              needsReview || isServerFlagged ? "rx-bbox-pulse" : ""
                             }
                           />
                           <title>
-                            {idx + 1}. {drug.brand_name} (
-                            {formatConfidencePercent(drug.confidence)})
+                            {idx + 1}. {drug.brand_name} ({formatConfidencePercent(drug.confidence)})
                           </title>
                         </g>
                       );
@@ -524,11 +507,8 @@ export function AuditRoom({
                   {/* Crisp HTML pill badges pinned to box top-left so typography never distorts with SVG aspect scaling */}
                   {drugsOnCurrentPage.map((drug, idx) => {
                     const rect = boxToSvgRect(drug.box_2d);
-                    const cancelled = isCancelledDrug(drug);
                     const needsReview =
-                      !cancelled &&
-                      drugRequiresHitlReview(drug) &&
-                      !drug.verified_by_human;
+                      drugRequiresHitlReview(drug) && !drug.verified_by_human;
                     const isSelected =
                       activeDrugId === drug.id || hoveredDrugId === drug.id;
                     return (
@@ -543,12 +523,8 @@ export function AuditRoom({
                           left: `${rect.x / 10}%`,
                           transform: "translate(-4px, -55%)",
                         }}
-                        className={`absolute flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 font-mono text-[0.65rem] font-bold tabular-nums text-canvas transition-transform duration-150 ${
-                          cancelled
-                            ? "bg-ink-subtle"
-                            : needsReview
-                              ? "bg-amber"
-                              : "bg-teal"
+                        className={`absolute flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[0.65rem] font-bold tabular-nums text-canvas transition-transform ${
+                          needsReview ? "bg-amber" : "bg-teal"
                         } ${isSelected ? "scale-110 ring-2 ring-canvas" : ""}`}
                         aria-hidden="true"
                       >
@@ -565,31 +541,26 @@ export function AuditRoom({
             </div>
 
             {/* Color legend */}
-            <div className="flex flex-wrap items-center gap-5 border-t border-border bg-surface px-4 py-2.5 text-[0.76rem] text-ink-muted">
+            <div className="flex flex-wrap items-center gap-4 border-t border-border bg-surface px-4 py-2.5 text-[0.78rem] text-ink-muted">
               <span className="inline-flex items-center gap-2">
-                <span className="h-3 w-3 border-2 border-teal bg-teal-soft/60" />
+                <span className="h-3 w-3 rounded-sm border-2 border-teal bg-teal-soft/60" />
                 High confidence or confirmed
               </span>
               <span className="inline-flex items-center gap-2">
-                <span className="h-3 w-3 border-2 border-amber bg-amber-fill" />
+                <span className="h-3 w-3 rounded-sm border-2 border-amber bg-amber-fill" />
                 Needs human review (&lt;85% or missing field)
               </span>
             </div>
           </div>
 
-          {/* Flat architectural blister strip attachment panel */}
-          <div className="border border-border bg-canvas p-5">
+          {/* Blister strip attachment card */}
+          <div className="rounded-2xl border border-border bg-canvas p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="type-eyebrow mb-1">DISPENSED VERIFICATION</p>
-                <h2 className="type-card">
-                  Physical blister strips (
-                  <span className="font-mono tabular-nums">
-                    {session.strip_items.length}
-                  </span>
-                  )
+                <h2 className="text-[0.9rem] font-semibold text-ink">
+                  Physical blister strips ({session.strip_items.length})
                 </h2>
-                <p className="mt-1 text-[0.82rem] text-ink-subtle">
+                <p className="text-[0.76rem] text-ink-subtle">
                   Attach strip photos to verify dispensed strength.
                 </p>
               </div>
@@ -599,7 +570,7 @@ export function AuditRoom({
                   disabled={isUploadingStrips}
                   onClick={() => stripInputRef.current?.click()}
                   data-testid="audit-upload-strip-btn"
-                  className="inline-flex items-center gap-1.5 border border-border-strong bg-surface px-3.5 py-2 text-[0.8rem] font-medium text-ink transition-all duration-150 hover:border-teal hover:bg-surface-muted active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 py-1.5 text-[0.8rem] font-medium text-ink transition-colors hover:bg-surface-muted disabled:opacity-50"
                 >
                   <Upload className="h-3.5 w-3.5 text-teal" aria-hidden="true" />
                   <span>
@@ -624,16 +595,16 @@ export function AuditRoom({
             </div>
 
             {session.strip_image_urls.length > 0 && (
-              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {session.strip_image_urls.map((url, idx) => (
                   <div
                     key={`${url}-${idx}`}
-                    className="overflow-hidden border border-border bg-surface"
+                    className="overflow-hidden rounded-lg border border-border bg-surface"
                   >
                     <img
                       src={resolveAssetUrl(url)}
                       alt={`Blister strip ${idx + 1}`}
-                      className="h-24 w-full object-contain p-1.5"
+                      className="h-24 w-full object-contain p-1"
                     />
                   </div>
                 ))}
@@ -641,15 +612,15 @@ export function AuditRoom({
             )}
 
             {session.strip_items.length > 0 && (
-              <ul className="mt-4 flex flex-wrap gap-2">
+              <ul className="mt-3 flex flex-wrap gap-2">
                 {session.strip_items.map((strip) => (
                   <li
                     key={strip.id}
-                    className="inline-flex items-center gap-2 border border-border bg-surface px-3 py-1 text-[0.78rem] font-medium text-ink"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-[0.78rem] font-medium text-ink"
                   >
                     <span>{strip.brand_name}</span>
                     {strip.strength_label && (
-                      <span className="font-mono text-[0.74rem] tabular-nums text-ink-subtle">
+                      <span className="tabular-nums text-ink-subtle">
                         {strip.strength_label}
                       </span>
                     )}
@@ -660,18 +631,17 @@ export function AuditRoom({
           </div>
         </div>
 
-        {/* RIGHT: Sticky verification rail with editable medication cards */}
-        <div className="col-span-4 flex flex-col gap-4 md:sticky md:top-28 md:col-span-5">
-          <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
-            <h2 className="type-card">
-              Extracted medications (
-              <span className="font-mono tabular-nums">{drugs.length}</span>)
+        {/* RIGHT: Editable medication cards */}
+        <div className="flex flex-col gap-3 md:col-span-6 lg:col-span-5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[1rem] font-semibold text-ink">
+              Extracted medications ({drugs.length})
             </h2>
             {drugs.some((d) => !d.verified_by_human) && (
               <button
                 type="button"
                 onClick={confirmAllReady}
-                className="text-[0.78rem] font-semibold text-teal-dark transition-colors duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                className="text-[0.78rem] font-semibold text-teal-dark hover:underline"
               >
                 Mark all confirmed
               </button>
@@ -715,23 +685,23 @@ export function AuditRoom({
                   onClick={() => focusDrugFromCard(drug)}
                   onMouseEnter={() => setHoveredDrugId(drug.id)}
                   onMouseLeave={() => setHoveredDrugId(null)}
-                  className={`border p-4 transition-colors duration-150 ${
+                  className={`rounded-2xl border p-4 transition-colors ${
                     cancelled
                       ? "border-border bg-surface/80 opacity-85"
                       : unconfirmedReview || isServerBlocked
                         ? isSelected
                           ? "border-amber-border bg-amber-fill/35 ring-1 ring-amber-border"
-                          : "border-amber-border/80 bg-amber-fill/20 hover:border-amber-border"
+                          : "border-amber-border/80 bg-amber-fill/20"
                         : isSelected
                           ? "border-teal bg-canvas ring-1 ring-teal"
-                          : "border-border bg-canvas hover:border-teal"
+                          : "border-border bg-canvas hover:border-border-strong"
                   }`}
                 >
                   {/* Card top bar */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span
-                        className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 font-mono text-[0.72rem] font-bold tabular-nums text-canvas ${
+                        className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-[0.72rem] font-bold tabular-nums text-canvas ${
                           cancelled
                             ? "bg-ink-subtle"
                             : unconfirmedReview
@@ -744,13 +714,13 @@ export function AuditRoom({
                       {cancelled ? (
                         <span
                           data-testid={`cancelled-badge-${drug.id}`}
-                          className="border border-border bg-surface-muted px-2 py-0.5 text-[0.7rem] font-semibold text-ink-muted"
+                          className="rounded-full bg-surface-muted px-2.5 py-0.5 text-[0.7rem] font-semibold text-ink-muted"
                         >
                           Cancelled on Rx (Excluded)
                         </span>
                       ) : (
                         <span
-                          className={`px-2 py-0.5 font-mono text-[0.7rem] font-semibold tabular-nums ${
+                          className={`rounded-full px-2 py-0.5 text-[0.7rem] font-semibold tabular-nums ${
                             drug.confidence < 0.85
                               ? "bg-amber-fill text-amber"
                               : "bg-teal-tint text-teal-dark"
@@ -760,34 +730,34 @@ export function AuditRoom({
                         </span>
                       )}
                       {isWeekly && (
-                        <span className="bg-crimson-fill px-2 py-0.5 text-[0.7rem] font-semibold text-crimson">
+                        <span className="rounded-full bg-crimson-fill px-2 py-0.5 text-[0.7rem] font-semibold text-crimson">
                           Weekly
                         </span>
                       )}
                       {isTapering && (
-                        <span className="bg-surface-muted px-2 py-0.5 text-[0.7rem] font-semibold text-ink">
+                        <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[0.7rem] font-semibold text-ink">
                           Tapering
                         </span>
                       )}
                       {drug.dose_unit && (
-                        <span className="bg-surface-muted px-2 py-0.5 font-mono text-[0.7rem] font-semibold text-ink-muted">
+                        <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[0.7rem] font-semibold text-ink-muted">
                           {drug.dose_unit}
                         </span>
                       )}
                       {drug.schedule.eye_ear_laterality && (
-                        <span className="bg-surface-muted px-2 py-0.5 font-mono text-[0.7rem] font-semibold text-ink-muted">
+                        <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[0.7rem] font-semibold text-ink-muted">
                           Eye/Ear: {drug.schedule.eye_ear_laterality}
                         </span>
                       )}
                       {!cancelled && drug.is_narrow_therapeutic_index && (
-                        <span className="bg-crimson-fill px-2 py-0.5 text-[0.7rem] font-semibold text-crimson">
+                        <span className="rounded-full bg-crimson-fill px-2 py-0.5 text-[0.7rem] font-semibold text-crimson">
                           High-Risk NTI
                         </span>
                       )}
                       {!isWeekly && !isTapering && asNeeded && (
                         <span
                           data-testid={`as-needed-badge-${drug.id}`}
-                          className="inline-flex items-center gap-1 bg-amber-fill px-2 py-0.5 text-[0.7rem] font-semibold text-amber"
+                          className="inline-flex items-center gap-1 rounded-full bg-amber-fill px-2 py-0.5 text-[0.7rem] font-semibold text-amber"
                         >
                           <Clock className="h-3 w-3" aria-hidden="true" />
                           As Needed / Confirm Timing
@@ -804,7 +774,7 @@ export function AuditRoom({
                         }}
                         data-testid={`confirm-drug-${drug.id}`}
                         aria-pressed={drug.verified_by_human}
-                        className={`inline-flex items-center gap-1.5 border px-3 py-1.5 text-[0.78rem] font-semibold transition-all duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[0.78rem] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
                           drug.verified_by_human
                             ? "border-teal bg-teal text-canvas hover:bg-teal-dark"
                             : unconfirmedReview
@@ -812,42 +782,7 @@ export function AuditRoom({
                               : "border-border-strong bg-surface text-ink hover:border-teal hover:text-teal-dark"
                         }`}
                       >
-                        <AnimatePresence mode="wait" initial={false}>
-                          {drug.verified_by_human ? (
-                            <motion.span
-                              key="verified"
-                              initial={{ scale: 0.6, opacity: 0, rotate: -15 }}
-                              animate={{ scale: 1, opacity: 1, rotate: 0 }}
-                              exit={{ scale: 0.6, opacity: 0, rotate: 15 }}
-                              transition={SPRING_SNAPPY}
-                              className="inline-flex items-center"
-                            >
-                              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            </motion.span>
-                          ) : unconfirmedReview ? (
-                            <motion.span
-                              key="locked"
-                              initial={{ scale: 0.7, opacity: 0 }}
-                              animate={{ scale: 1, opacity: 1 }}
-                              exit={{ scale: 0.7, opacity: 0 }}
-                              transition={SPRING_SNAPPY}
-                              className="inline-flex items-center"
-                            >
-                              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                            </motion.span>
-                          ) : (
-                            <motion.span
-                              key="ready"
-                              initial={{ scale: 0.7, opacity: 0 }}
-                              animate={{ scale: 1, opacity: 1 }}
-                              exit={{ scale: 0.7, opacity: 0 }}
-                              transition={SPRING_SNAPPY}
-                              className="inline-flex items-center"
-                            >
-                              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            </motion.span>
-                          )}
-                        </AnimatePresence>
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>
                           {drug.verified_by_human ? "Confirmed" : "Confirm"}
                         </span>
@@ -857,7 +792,7 @@ export function AuditRoom({
 
                   {/* Review reasons & timestamp */}
                   {unconfirmedReview && drug.review_reasons.length > 0 && (
-                    <div className="mt-2.5 flex items-start gap-2 border border-amber-border/40 bg-amber-fill px-3 py-2 text-[0.78rem] text-ink">
+                    <div className="mt-2.5 flex items-start gap-2 rounded-lg bg-amber-fill px-3 py-2 text-[0.78rem] text-ink">
                       <AlertTriangle
                         className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber"
                         aria-hidden="true"
@@ -867,7 +802,7 @@ export function AuditRoom({
                   )}
 
                   {drug.verified_by_human && (
-                    <p className="mt-2 font-mono text-[0.72rem] font-medium tabular-nums text-teal-dark">
+                    <p className="mt-2 text-[0.74rem] font-medium text-teal-dark">
                       Verified by human reviewer
                       {confirmedTime ? ` at ${confirmedTime}` : ""}
                     </p>
@@ -876,7 +811,7 @@ export function AuditRoom({
                   {/* Editable fields */}
                   <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     <label className="block sm:col-span-2">
-                      <span className="font-mono text-[0.68rem] font-medium uppercase tracking-wider text-ink-subtle">
+                      <span className="text-[0.72rem] font-semibold uppercase tracking-wide text-ink-subtle">
                         Brand or medicine name
                       </span>
                       <input
@@ -890,14 +825,14 @@ export function AuditRoom({
                             verified_by_human: false,
                           }));
                         }}
-                        className={`mt-1 w-full border border-border bg-canvas px-3 py-2 text-[0.88rem] font-medium transition-colors duration-150 hover:border-border-strong focus:border-teal focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-teal ${
+                        className={`mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-[0.88rem] font-medium focus:border-teal focus:outline-none focus:ring-1 focus:ring-teal ${
                           cancelled ? "text-ink-subtle line-through" : "text-ink"
                         }`}
                       />
                     </label>
 
                     <label className="block">
-                      <span className="font-mono text-[0.68rem] font-medium uppercase tracking-wider text-ink-subtle">
+                      <span className="text-[0.72rem] font-semibold uppercase tracking-wide text-ink-subtle">
                         Strength
                       </span>
                       <input
@@ -912,12 +847,12 @@ export function AuditRoom({
                             verified_by_human: false,
                           }));
                         }}
-                        className="mt-1 w-full border border-border bg-canvas px-3 py-2 font-mono text-[0.84rem] tabular-nums text-ink transition-colors duration-150 hover:border-border-strong focus:border-teal focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-teal"
+                        className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-[0.85rem] tabular-nums text-ink focus:border-teal focus:outline-none focus:ring-1 focus:ring-teal"
                       />
                     </label>
 
                     <label className="block">
-                      <span className="font-mono text-[0.68rem] font-medium uppercase tracking-wider text-ink-subtle">
+                      <span className="text-[0.72rem] font-semibold uppercase tracking-wide text-ink-subtle">
                         Frequency
                       </span>
                       <input
@@ -930,12 +865,12 @@ export function AuditRoom({
                             applyFrequencyEdit(cur, val),
                           );
                         }}
-                        className="mt-1 w-full border border-border bg-canvas px-3 py-2 font-mono text-[0.84rem] text-ink transition-colors duration-150 hover:border-border-strong focus:border-teal focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-teal"
+                        className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-[0.85rem] text-ink focus:border-teal focus:outline-none focus:ring-1 focus:ring-teal"
                       />
                     </label>
 
                     <label className="block">
-                      <span className="font-mono text-[0.68rem] font-medium uppercase tracking-wider text-ink-subtle">
+                      <span className="text-[0.72rem] font-semibold uppercase tracking-wide text-ink-subtle">
                         Food timing
                       </span>
                       <select
@@ -954,7 +889,7 @@ export function AuditRoom({
                             },
                           }));
                         }}
-                        className="mt-1 w-full border border-border bg-canvas px-3 py-2 text-[0.84rem] text-ink transition-colors duration-150 hover:border-border-strong focus:border-teal focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-teal"
+                        className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-[0.85rem] text-ink focus:border-teal focus:outline-none focus:ring-1 focus:ring-teal"
                       >
                         {FOOD_OPTIONS.map((opt) => (
                           <option key={opt.value} value={opt.value}>
@@ -965,7 +900,7 @@ export function AuditRoom({
                     </label>
 
                     <label className="block">
-                      <span className="font-mono text-[0.68rem] font-medium uppercase tracking-wider text-ink-subtle">
+                      <span className="text-[0.72rem] font-semibold uppercase tracking-wide text-ink-subtle">
                         Duration (days)
                       </span>
                       <input
@@ -985,14 +920,14 @@ export function AuditRoom({
                             verified_by_human: false,
                           }));
                         }}
-                        className="mt-1 w-full border border-border bg-canvas px-3 py-2 font-mono text-[0.84rem] tabular-nums text-ink transition-colors duration-150 hover:border-border-strong focus:border-teal focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-teal"
+                        className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-[0.85rem] tabular-nums text-ink focus:border-teal focus:outline-none focus:ring-1 focus:ring-teal"
                       />
                     </label>
                   </div>
 
                   {/* Quick schedule summary footer */}
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-[0.74rem] text-ink-subtle">
-                    <span className="font-mono tabular-nums">
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-[0.76rem] text-ink-subtle">
+                    <span className="tabular-nums">
                       {asNeeded
                         ? "As needed / confirm timing (0-0-0)"
                         : `Schedule: ${drug.schedule.morning}-${drug.schedule.afternoon}-${drug.schedule.night} · ${formatFoodShort(drug.schedule.food_relation)}`}
@@ -1008,18 +943,14 @@ export function AuditRoom({
             })}
           </div>
 
-          {/* Non-overlapping sticky safety gate action footer */}
-          <div className="border border-border-strong bg-surface p-4">
+          {/* Non-overlapping Safety Gate Action Footer */}
+          <div className="mt-2 rounded-2xl border border-border-strong bg-surface p-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="text-[0.82rem]">
                 {gateLocked ? (
                   <p className="font-semibold text-amber">
-                    Confirm{" "}
-                    <span className="font-mono tabular-nums">
-                      {totalBlockedCount}
-                    </span>{" "}
-                    amber {totalBlockedCount === 1 ? "row" : "rows"} to unlock safety
-                    verification.
+                    Confirm {totalBlockedCount} amber{" "}
+                    {totalBlockedCount === 1 ? "row" : "rows"} to unlock safety verification.
                   </p>
                 ) : (
                   <p className="font-semibold text-teal-dark">
@@ -1033,7 +964,7 @@ export function AuditRoom({
                 disabled={gateLocked || isConfirming}
                 onClick={() => onConfirmSession(drugs)}
                 data-testid="confirm-and-check-safety"
-                className="inline-flex shrink-0 items-center justify-center gap-2 bg-teal px-5 py-2.5 text-[0.86rem] font-semibold text-canvas transition-all duration-150 hover:bg-teal-dark active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:cursor-not-allowed disabled:bg-border-strong disabled:text-ink-subtle"
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-teal px-5 py-2.5 text-[0.88rem] font-semibold text-canvas transition-colors hover:bg-teal-dark disabled:cursor-not-allowed disabled:bg-border-strong disabled:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
               >
                 <span>
                   {isConfirming ? "Checking safety..." : "Confirm & Check Safety"}
@@ -1044,6 +975,6 @@ export function AuditRoom({
           </div>
         </div>
       </div>
-    </motion.section>
+    </section>
   );
 }

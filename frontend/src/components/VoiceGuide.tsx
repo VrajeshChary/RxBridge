@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { motion } from "framer-motion";
 import {
   ExternalLink,
   Hand,
@@ -31,7 +30,6 @@ import {
   stopBrowserTts,
 } from "../lib/audio";
 import { getLanguageMeta, isValidExternalUrl } from "../lib/domain";
-import { SPRING_SNAPPY, SWISS_EASE } from "../lib/motion";
 
 export interface VoiceGuideProps {
   session: SessionState;
@@ -58,14 +56,6 @@ interface GuideMessage {
 }
 
 const LANGUAGES: readonly LanguageCode[] = ["en", "te", "hi", "ta", "kn", "ml"];
-
-const EQ_BARS = [
-  { x: 92, idleH: 12, peaks: [16, 30, 14, 24, 16], duration: 0.95 },
-  { x: 101, idleH: 18, peaks: [22, 42, 20, 34, 22], duration: 0.82 },
-  { x: 110, idleH: 24, peaks: [28, 48, 26, 40, 28], duration: 0.74 },
-  { x: 119, idleH: 18, peaks: [20, 38, 18, 30, 20], duration: 0.88 },
-  { x: 128, idleH: 12, peaks: [14, 28, 16, 22, 14], duration: 1.02 },
-] as const;
 
 function createId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -110,9 +100,7 @@ function renderInlineBold(text: string): React.ReactNode {
 
 function FormattedReplyText({ text }: { text: string }) {
   const lines = text.split(/\r?\n/);
-  const blocks: Array<
-    { kind: "list"; items: string[] } | { kind: "para"; text: string }
-  > = [];
+  const blocks: Array<{ kind: "list"; items: string[] } | { kind: "para"; text: string }> = [];
 
   for (const rawLine of lines) {
     const trimmed = rawLine.trim();
@@ -293,9 +281,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
     }
 
     if (typeof WebSocket === "undefined") {
-      enterFallback(
-        "WebSocket voice is unavailable in this browser. Switched to grounded text Q&A.",
-      );
+      enterFallback("WebSocket voice is unavailable in this browser. Switched to grounded text Q&A.");
       return;
     }
 
@@ -514,8 +500,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
         );
       }
     } catch (err) {
-      const retryable =
-        err instanceof UpstreamAiApiError && err.payload.retryable;
+      const retryable = err instanceof UpstreamAiApiError && err.payload.retryable;
       const errText =
         err instanceof Error ? err.message : "Unable to answer right now.";
       setMessages((prev) => [
@@ -538,22 +523,17 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
     void submitQuestion(inputText);
   }
 
-  const isOrbActive =
-    connState === "live" || connState === "speaking" || isSpeakingTts;
+  const isOrbActive = connState === "live" || connState === "speaking" || isSpeakingTts;
 
   return (
-    <motion.section
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, ease: SWISS_EASE }}
-      className="mx-auto max-w-[1360px] px-5 py-10 md:px-10 md:py-14"
-    >
-      {/* Swiss header + sliding language pill selector */}
-      <div className="mb-8 flex flex-col gap-5 border-b border-border pb-6 lg:flex-row lg:items-end lg:justify-between">
+    <section className="rx-fade-in mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      {/* Header + Language pills */}
+      <div className="mb-6 flex flex-col gap-4 border-b border-border pb-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="type-eyebrow mb-2">STEP 04 · MULTILINGUAL LIVE VOICE</p>
-          <h1 className="type-section">Voice Guide</h1>
-          <p className="type-body text-muted-accessible mt-2">
+          <h1 className="text-[1.5rem] font-semibold tracking-[-0.025em] text-ink sm:text-[1.85rem]">
+            Voice Guide
+          </h1>
+          <p className="text-muted-accessible mt-1 text-[0.88rem] text-ink-muted">
             Ask in English, Telugu, Hindi, Tamil, Tenglish, or Hinglish.
           </p>
         </div>
@@ -561,7 +541,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
         <div
           role="group"
           aria-label="Select guidance language"
-          className="inline-flex flex-wrap items-center gap-1 border border-border bg-surface p-1"
+          className="flex flex-wrap items-center gap-1.5"
         >
           {LANGUAGES.map((code) => {
             const meta = getLanguageMeta(code);
@@ -573,33 +553,26 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                 onClick={() => switchLanguage(code)}
                 data-testid={`lang-pill-${code}`}
                 aria-pressed={active}
-                className={`relative rounded-full px-3.5 py-1.5 text-[0.84rem] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
-                  active ? "text-canvas" : "text-ink hover:text-teal-dark"
+                className={`rounded-full border px-3.5 py-1.5 text-[0.85rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
+                  active
+                    ? "border-teal bg-teal text-canvas"
+                    : "border-border bg-canvas text-ink hover:bg-surface"
                 }`}
               >
-                {active && (
-                  <motion.span
-                    layoutId="voice-lang-active"
-                    transition={SPRING_SNAPPY}
-                    className="absolute inset-0 rounded-full bg-teal"
-                    aria-hidden="true"
-                  />
-                )}
-                <span className="relative z-10">{meta.nativeLabel}</span>
+                {meta.nativeLabel}
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* 12-column Swiss layout */}
-      <div className="grid grid-cols-4 items-start gap-x-6 gap-y-8 md:grid-cols-12">
-        {/* LEFT: Sticky architectural Voice Console */}
-        <div className="col-span-4 flex flex-col items-center justify-between border border-border bg-surface p-6 md:sticky md:top-28 md:col-span-5">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* LEFT: Minimalist flat Waveform Orb + Live Mic controls */}
+        <div className="flex flex-col items-center justify-between rounded-2xl border border-border bg-surface p-6 lg:col-span-5">
           <div className="w-full text-center">
             <span
               data-testid="voice-status-badge"
-              className={`inline-flex items-center gap-1.5 border px-3 py-1 font-mono text-[0.72rem] font-semibold uppercase tracking-wider ${
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[0.74rem] font-semibold uppercase tracking-wider ${
                 isOrbActive
                   ? "border-teal/40 bg-teal-tint text-teal-dark"
                   : connState === "fallback" || connState === "reconnecting"
@@ -626,8 +599,8 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
             </span>
           </div>
 
-          {/* Flat concentric rings + 5 real-time animated #0D9488 equalizer bars */}
-          <div className="my-7 flex items-center justify-center">
+          {/* Flat SVG concentric Waveform Orb */}
+          <div className="my-6 flex items-center justify-center">
             <svg
               viewBox="0 0 220 220"
               className="h-48 w-48 sm:h-56 sm:w-56"
@@ -639,8 +612,8 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                 r="92"
                 fill="none"
                 stroke={isOrbActive ? "#0D9488" : "#CBD5E1"}
-                strokeWidth="1.25"
-                strokeOpacity={isOrbActive ? 0.38 : 0.65}
+                strokeWidth="1.5"
+                strokeOpacity={isOrbActive ? 0.35 : 0.6}
                 className={isOrbActive ? "rx-orb-ring-outer" : ""}
               />
               <circle
@@ -648,47 +621,33 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                 cy="110"
                 r="70"
                 fill={isOrbActive ? "#CCFBF1" : "#F1F5F9"}
-                fillOpacity={isOrbActive ? 0.45 : 0.7}
+                fillOpacity={isOrbActive ? 0.48 : 0.8}
                 stroke={isOrbActive ? "#0D9488" : "#CBD5E1"}
-                strokeWidth="1.25"
+                strokeWidth="1.5"
                 className={isOrbActive ? "rx-orb-ring-inner" : ""}
               />
               <circle
                 cx="110"
                 cy="110"
                 r="46"
-                fill={isOrbActive ? "#F0FDFA" : "#FFFFFF"}
-                stroke={isOrbActive ? "#0D9488" : "#CBD5E1"}
-                strokeWidth="1.5"
+                fill={isOrbActive ? "#0D9488" : "#0F172A"}
               />
-              {EQ_BARS.map((bar) => (
-                <motion.rect
+              {/* Clean 5-bar waveform motif */}
+              {[
+                { x: 92, h: isOrbActive ? 22 : 12 },
+                { x: 101, h: isOrbActive ? 34 : 18 },
+                { x: 110, h: isOrbActive ? 42 : 24 },
+                { x: 119, h: isOrbActive ? 30 : 18 },
+                { x: 128, h: isOrbActive ? 20 : 12 },
+              ].map((bar) => (
+                <rect
                   key={bar.x}
                   x={bar.x - 2}
+                  y={110 - bar.h / 2}
                   width="4"
+                  height={bar.h}
                   rx="2"
-                  fill={isOrbActive ? "#0D9488" : "#0B1220"}
-                  initial={false}
-                  animate={
-                    isOrbActive
-                      ? {
-                          height: [...bar.peaks],
-                          y: bar.peaks.map((h) => 110 - h / 2),
-                        }
-                      : {
-                          height: bar.idleH,
-                          y: 110 - bar.idleH / 2,
-                        }
-                  }
-                  transition={
-                    isOrbActive
-                      ? {
-                          duration: bar.duration,
-                          repeat: Infinity,
-                          ease: "easeInOut",
-                        }
-                      : { duration: 0.25, ease: SWISS_EASE }
-                  }
+                  fill="#FFFFFF"
                 />
               ))}
             </svg>
@@ -704,7 +663,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                   type="button"
                   onClick={stopLiveVoice}
                   data-testid="mic-stop-btn"
-                  className="inline-flex items-center gap-2 bg-crimson px-5 py-2.5 text-[0.86rem] font-semibold text-canvas transition-all duration-150 hover:bg-crimson/90 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson"
+                  className="inline-flex items-center gap-2 rounded-lg bg-crimson px-5 py-2.5 text-[0.88rem] font-semibold text-canvas transition-colors hover:bg-crimson/90"
                 >
                   <MicOff className="h-4 w-4" aria-hidden="true" />
                   <span>Stop Mic</span>
@@ -714,7 +673,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                   type="button"
                   onClick={() => void startLiveVoice()}
                   data-testid="mic-start-btn"
-                  className="inline-flex items-center gap-2 bg-teal px-5 py-2.5 text-[0.86rem] font-semibold text-canvas transition-all duration-150 hover:bg-teal-dark active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                  className="inline-flex items-center gap-2 rounded-lg bg-teal px-5 py-2.5 text-[0.88rem] font-semibold text-canvas transition-colors hover:bg-teal-dark"
                 >
                   <Mic className="h-4 w-4" aria-hidden="true" />
                   <span>Start Live Voice</span>
@@ -726,7 +685,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                 onClick={handleInterrupt}
                 disabled={!isOrbActive}
                 data-testid="barge-in-btn"
-                className="inline-flex items-center gap-1.5 border border-border-strong bg-canvas px-4 py-2.5 text-[0.84rem] font-medium text-ink transition-all duration-150 hover:border-teal hover:bg-surface-muted active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:cursor-not-allowed disabled:opacity-45"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border-strong bg-canvas px-4 py-2.5 text-[0.85rem] font-medium text-ink transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <Hand className="h-4 w-4" aria-hidden="true" />
                 <span>Interrupt</span>
@@ -743,24 +702,23 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                   }
                   setAutoSpeak((v) => !v);
                 }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[0.78rem] font-medium text-ink-muted transition-colors duration-150 hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[0.78rem] font-medium text-ink-muted hover:bg-surface-muted hover:text-ink"
               >
                 {autoSpeak ? (
                   <Volume2 className="h-3.5 w-3.5 text-teal" aria-hidden="true" />
                 ) : (
-                  <VolumeX
-                    className="h-3.5 w-3.5 text-ink-subtle"
-                    aria-hidden="true"
-                  />
+                  <VolumeX className="h-3.5 w-3.5 text-ink-subtle" aria-hidden="true" />
                 )}
-                <span>Browser voice readout: {autoSpeak ? "On" : "Off"}</span>
+                <span>
+                  Browser voice readout: {autoSpeak ? "On" : "Off"}
+                </span>
               </button>
             </div>
 
             {fallbackReason !== null && (
               <div
                 data-testid="voice-fallback-banner"
-                className="border border-border-strong bg-surface-muted px-3.5 py-2.5 text-[0.8rem] text-ink"
+                className="rounded-xl border border-border-strong bg-surface-muted px-3.5 py-2.5 text-[0.8rem] text-ink"
               >
                 <p className="font-semibold text-ink">
                   Text + TTS fallback active
@@ -772,7 +730,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
         </div>
 
         {/* RIGHT: Grounded Q&A transcript + Quick-Ask chips */}
-        <div className="col-span-4 flex min-h-[520px] flex-col overflow-hidden border border-border bg-canvas md:col-span-7">
+        <div className="flex min-h-[480px] flex-col overflow-hidden rounded-2xl border border-border bg-canvas lg:col-span-7">
           <div className="flex items-center justify-between border-b border-border bg-surface px-4 py-3">
             <div className="flex items-center gap-2">
               <MessageSquare className="h-4 w-4 text-teal" aria-hidden="true" />
@@ -780,7 +738,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                 Grounded Q&amp;A ({langMeta.englishLabel})
               </h2>
             </div>
-            <span className="font-mono text-[0.72rem] tabular-nums text-ink-subtle">
+            <span className="text-[0.74rem] text-ink-subtle">
               Session {session.session_id.slice(-8)}
             </span>
           </div>
@@ -788,7 +746,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
           {/* Messages */}
           <div className="flex-1 space-y-3 overflow-y-auto p-4">
             {messages.length === 0 ? (
-              <div className="flex h-full flex-col items-center justify-center py-10 text-center">
+              <div className="flex h-full flex-col items-center justify-center py-8 text-center">
                 <p className="text-[0.92rem] font-medium text-ink">
                   Tap a quick question below or start typing.
                 </p>
@@ -806,7 +764,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                   }`}
                 >
                   <div
-                    className={`max-w-[90%] px-4 py-3 text-[0.88rem] leading-relaxed ${
+                    className={`max-w-[90%] rounded-2xl px-4 py-3 text-[0.88rem] leading-relaxed ${
                       msg.role === "user"
                         ? "bg-ink text-canvas"
                         : msg.role === "system"
@@ -826,7 +784,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                         disabled={isSending}
                         onClick={() => void submitQuestion(msg.retryText ?? "")}
                         data-testid="chat-retry-btn"
-                        className="mt-2 inline-flex items-center gap-1.5 bg-ink px-3 py-1.5 text-[0.76rem] font-semibold text-canvas transition-all duration-150 hover:bg-teal active:scale-[0.98] disabled:opacity-50"
+                        className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[0.76rem] font-semibold text-canvas transition-colors hover:bg-teal disabled:opacity-50"
                       >
                         <RefreshCw className="h-3 w-3" aria-hidden="true" />
                         <span>Retry</span>
@@ -836,7 +794,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                     {msg.role === "assistant" && (
                       <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-border pt-2">
                         {msg.citedRiskIds && msg.citedRiskIds.length > 0 && (
-                          <span className="bg-crimson-fill px-1.5 py-0.5 font-mono text-[0.68rem] font-semibold tabular-nums text-crimson">
+                          <span className="rounded bg-crimson-fill px-1.5 py-0.5 text-[0.68rem] font-semibold text-crimson">
                             Cites {msg.citedRiskIds.length}{" "}
                             {msg.citedRiskIds.length === 1 ? "alert" : "alerts"}
                           </span>
@@ -850,19 +808,16 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                               target="_blank"
                               rel="noopener noreferrer"
                               title={c.title}
-                              className="inline-flex items-center gap-1 border border-border-strong bg-canvas px-2 py-0.5 text-[0.68rem] font-medium text-ink-muted transition-colors duration-150 hover:border-teal hover:text-teal-dark"
+                              className="inline-flex items-center gap-1 rounded-full border border-border-strong bg-canvas px-2 py-0.5 text-[0.68rem] font-medium text-ink-muted hover:border-teal hover:text-teal-dark"
                             >
                               <span>{label}</span>
-                              <ExternalLink
-                                className="h-2.5 w-2.5"
-                                aria-hidden="true"
-                              />
+                              <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
                             </a>
                           ) : (
                             <span
                               key={`${c.title}-${idx}`}
                               title={c.title}
-                              className="border border-border-strong bg-canvas px-2 py-0.5 text-[0.68rem] font-medium text-ink-muted"
+                              className="rounded-full border border-border-strong bg-canvas px-2 py-0.5 text-[0.68rem] font-medium text-ink-muted"
                             >
                               {label}
                             </span>
@@ -879,7 +834,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                             )
                           }
                           aria-label="Read answer aloud"
-                          className="ml-auto inline-flex items-center gap-1 px-1.5 py-0.5 text-[0.7rem] font-medium text-teal-dark transition-colors duration-150 hover:bg-teal-tint"
+                          className="ml-auto inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[0.7rem] font-medium text-teal-dark hover:bg-teal-tint"
                         >
                           <Volume2 className="h-3 w-3" aria-hidden="true" />
                           <span>Listen</span>
@@ -904,7 +859,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
           </div>
 
           {/* Language-specific Quick-Ask Chips (INV-08) */}
-          <div className="border-t border-border bg-surface/60 px-4 py-3">
+          <div className="border-t border-border bg-surface/60 px-4 py-2.5">
             <div className="flex flex-wrap gap-1.5">
               {langMeta.quickAsks.map((chip) => (
                 <button
@@ -913,7 +868,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                   disabled={isSending}
                   onClick={() => void submitQuestion(chip)}
                   data-testid="quick-ask-chip"
-                  className="rounded-full border border-border-strong bg-canvas px-3 py-1 text-[0.78rem] font-medium text-ink transition-all duration-150 hover:border-teal hover:bg-teal-tint hover:text-teal-dark active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:opacity-50"
+                  className="rounded-full border border-border-strong bg-canvas px-3 py-1 text-[0.78rem] font-medium text-ink transition-colors hover:border-teal hover:bg-teal-tint hover:text-teal-dark disabled:opacity-50"
                 >
                   {chip}
                 </button>
@@ -932,13 +887,13 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
               onChange={(e) => setInputText(e.target.value)}
               placeholder={langMeta.placeholder}
               data-testid="chat-input"
-              className="flex-1 border border-border bg-surface px-3.5 py-2.5 text-[0.88rem] text-ink placeholder:text-ink-subtle transition-colors duration-150 hover:border-border-strong focus:border-teal focus:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-teal"
+              className="flex-1 rounded-lg border border-border bg-surface px-3.5 py-2.5 text-[0.88rem] text-ink placeholder:text-ink-subtle focus:border-teal focus:bg-canvas focus:outline-none focus:ring-1 focus:ring-teal"
             />
             <button
               type="submit"
               disabled={isSending || inputText.trim().length === 0}
               data-testid="chat-send-btn"
-              className="inline-flex shrink-0 items-center gap-1.5 bg-teal px-4 py-2.5 text-[0.86rem] font-semibold text-canvas transition-all duration-150 hover:bg-teal-dark active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:cursor-not-allowed disabled:bg-border-strong disabled:text-ink-subtle"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-teal px-4 py-2.5 text-[0.86rem] font-semibold text-canvas transition-colors hover:bg-teal-dark disabled:cursor-not-allowed disabled:bg-border-strong disabled:text-ink-subtle"
             >
               <Send className="h-4 w-4" aria-hidden="true" />
               <span>{isSending ? "Sending..." : "Ask"}</span>
@@ -946,6 +901,6 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
           </form>
         </div>
       </div>
-    </motion.section>
+    </section>
   );
 }

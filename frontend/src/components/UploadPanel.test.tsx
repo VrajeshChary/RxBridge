@@ -1,11 +1,7 @@
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { UploadPanel } from "./UploadPanel";
 import * as imagePrep from "../lib/imagePrep";
-
-beforeEach(() => {
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -134,37 +130,5 @@ describe("UploadPanel", () => {
     expect(screen.getByTestId("general-error-alert")).toHaveTextContent(
       "Upstream AI unavailable.",
     );
-  });
-
-  it("updates the interactive specimen CTA on row click and passes largeText to WebGLHeroCanvas", () => {
-    const onLaunchDemo = vi.fn();
-    render(
-      <UploadPanel
-        scenarios={[]}
-        ephemeral
-        largeText
-        isExtracting={false}
-        isLoadingScenario={null}
-        qualityError={null}
-        generalError={null}
-        wipeNotice={null}
-        onExtract={vi.fn()}
-        onLaunchDemo={onLaunchDemo}
-        onDismissErrors={vi.fn()}
-      />,
-    );
-
-    const backdrop = screen.getByTestId("webgl-hero-backdrop");
-    expect(backdrop).toHaveAttribute("data-render-mode", "svg-fallback");
-
-    const specimen = screen.getByRole("complementary", {
-      name: "Interactive verification specimen",
-    });
-    fireEvent.click(within(specimen).getByRole("button", { name: /Dolo 650/i }));
-    const launchBtn = within(specimen).getByRole("button", {
-      name: /Launch duplicate-molecule demo/i,
-    });
-    fireEvent.click(launchBtn);
-    expect(onLaunchDemo).toHaveBeenCalledWith("scenario-a");
   });
 });
