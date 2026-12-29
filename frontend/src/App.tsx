@@ -66,6 +66,11 @@ export function App() {
     }
   }, [largeText]);
 
+  // Scroll back to top on every step transition so mobile users always see the step guidance strip & heading.
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }, [activeStep]);
+
   // Initial health probe and demo scenario catalog load
   useEffect(() => {
     let active = true;

@@ -69,12 +69,14 @@ export function UploadPanel({
 }: UploadPanelProps) {
   const [rxFiles, setRxFiles] = useState<PreparedUploadFile[]>([]);
   const [stripFiles, setStripFiles] = useState<PreparedUploadFile[]>([]);
+  const [optionalStripsOpen, setOptionalStripsOpen] = useState(false);
   const [isPreparing, setIsPreparing] = useState(false);
   const [dragTarget, setDragTarget] = useState<"rx" | "strip" | null>(null);
 
   const rxInputRef = useRef<HTMLInputElement | null>(null);
   const rxCameraRef = useRef<HTMLInputElement | null>(null);
   const stripInputRef = useRef<HTMLInputElement | null>(null);
+  const stripCameraRef = useRef<HTMLInputElement | null>(null);
 
   async function addFiles(target: "rx" | "strip", list: FileList | null) {
     if (!list || list.length === 0) return;
@@ -87,6 +89,7 @@ export function UploadPanel({
         setRxFiles((prev) => [...prev, ...prepared]);
       } else {
         setStripFiles((prev) => [...prev, ...prepared]);
+        setOptionalStripsOpen(true);
       }
     } finally {
       setIsPreparing(false);
@@ -139,19 +142,19 @@ export function UploadPanel({
   );
 
   return (
-    <section className="rx-fade-in mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+    <section className="rx-fade-in mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-9 lg:px-8">
       {/* Wipe confirmation notice */}
       {wipeNotice !== null && (
         <div
           role="status"
           data-testid="wipe-notice"
-          className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-teal/30 bg-teal-tint px-4 py-3 text-[0.875rem] text-teal-dark"
+          className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-teal/30 bg-teal-tint px-4 py-3 text-[0.875rem] text-teal-dark sm:mb-6"
         >
           <span className="font-medium">{wipeNotice}</span>
           <button
             type="button"
             onClick={onDismissErrors}
-            className="rounded-md p-1 hover:bg-teal/10"
+            className="min-h-[38px] min-w-[38px] rounded-md p-1 hover:bg-teal/10"
             aria-label="Dismiss notification"
           >
             <X className="h-4 w-4" aria-hidden="true" />
@@ -160,12 +163,12 @@ export function UploadPanel({
       )}
 
       {/* Hero header */}
-      <div className="mb-8 max-w-3xl">
-        <h1 className="text-[2rem] font-semibold leading-[1.12] tracking-[-0.03em] text-ink sm:text-[2.4rem]">
-          Scan Prescription &amp; Strips
+      <div className="mb-5 max-w-3xl sm:mb-8">
+        <h1 className="text-[1.6rem] font-semibold leading-[1.14] tracking-[-0.03em] text-ink sm:text-[2.3rem]">
+          Check Your Prescription
         </h1>
-        <p className="text-muted-accessible mt-2.5 text-[1rem] leading-relaxed text-ink-muted">
-          Upload prescription photos, discharge PDFs, or blister strips to review each line beside its bounding box and check for duplicate active ingredients.
+        <p className="text-muted-accessible mt-2 text-[0.95rem] leading-relaxed text-ink-muted sm:text-[1rem]">
+          Take a photo of your prescription. We check for duplicate medicines, make a daily pill chart, and explain it in your language.
         </p>
       </div>
 
@@ -259,8 +262,8 @@ export function UploadPanel({
       )}
 
       {/* Simultaneous dual upload zones */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        {/* Zone 1: Prescription / Discharge PDF */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-5">
+        {/* Zone 1: Prescription / Discharge PDF (Primary focus) */}
         <div
           onDragOver={(e) => {
             e.preventDefault();
@@ -268,38 +271,49 @@ export function UploadPanel({
           }}
           onDragLeave={() => setDragTarget(null)}
           onDrop={(e) => handleDrop("rx", e)}
-          className={`flex flex-col justify-between rounded-2xl border bg-canvas p-6 transition-colors ${
+          className={`flex flex-col justify-between rounded-2xl border bg-canvas p-5 transition-colors sm:p-6 ${
             dragTarget === "rx"
               ? "border-teal bg-teal-tint/50"
               : "border-border hover:border-border-strong"
           }`}
         >
           <div>
-            <div>
-              <h2 className="text-[1.05rem] font-semibold text-ink">
-                Prescription or discharge PDF
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="rounded-full bg-teal-tint px-2.5 py-0.5 text-[0.68rem] font-bold uppercase tracking-wider text-teal-dark">
+                Step 1 · Required
+              </span>
+              {rxFiles.length > 0 && (
+                <span className="rounded-full bg-teal px-2.5 py-0.5 text-[0.68rem] font-bold text-canvas">
+                  {rxFiles.length} ready
+                </span>
+              )}
+            </div>
+
+            <div className="mt-2.5">
+              <h2 className="text-[1.15rem] font-semibold text-ink">
+                Add Your Prescription
               </h2>
-              <p className="text-muted-accessible mt-0.5 text-[0.82rem] text-ink-subtle">
-                JPEG, PNG, WEBP, or multi-page PDF up to 10 MB.
+              <p className="text-muted-accessible mt-0.5 text-[0.86rem] text-ink-muted">
+                Works with handwritten paper, doctor notes, or hospital PDFs.
               </p>
             </div>
 
-            <div className="mt-5 grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap">
-              <button
-                type="button"
-                onClick={() => rxInputRef.current?.click()}
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-border-strong bg-surface px-2.5 py-2.5 text-[0.85rem] font-medium text-ink transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal sm:gap-2 sm:px-4"
-              >
-                <Upload className="h-4 w-4 shrink-0 text-teal" aria-hidden="true" />
-                <span className="whitespace-nowrap">Choose files</span>
-              </button>
+            <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <button
                 type="button"
                 onClick={() => rxCameraRef.current?.click()}
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-border bg-canvas px-2.5 py-2.5 text-[0.85rem] font-medium text-ink transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal sm:gap-2 sm:px-4"
+                className="inline-flex min-h-[54px] items-center justify-center gap-2 rounded-xl bg-teal px-4 py-3 text-[0.98rem] font-semibold text-canvas transition-colors hover:bg-teal-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
               >
-                <Camera className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
-                <span className="whitespace-nowrap">Capture photo</span>
+                <Camera className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>Take Prescription Photo</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => rxInputRef.current?.click()}
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface px-4 py-2.5 text-[0.92rem] font-medium text-ink transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+              >
+                <Upload className="h-4 w-4 shrink-0 text-teal" aria-hidden="true" />
+                <span>Choose Photo or PDF</span>
               </button>
               <input
                 ref={rxInputRef}
@@ -353,7 +367,7 @@ export function UploadPanel({
                         {item.qualityLabel}
                       </span>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="flex shrink-0 items-center gap-1.5">
                       <span className="tabular-nums text-ink-subtle">
                         {formatBytes(item.preparedBytes)}
                         {item.compressed ? " (optimized)" : ""}
@@ -362,23 +376,28 @@ export function UploadPanel({
                         type="button"
                         onClick={() => removeFile("rx", idx)}
                         aria-label={`Remove ${item.originalName}`}
-                        className="rounded p-1 text-ink-subtle hover:bg-surface-muted hover:text-crimson"
+                        className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg text-ink-subtle hover:bg-surface-muted hover:text-crimson"
                       >
-                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        <X className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="mt-4 border-t border-dashed border-border pt-3 text-[0.82rem] text-ink-subtle">
-                Drop prescription photos or discharge PDFs here. Duplicate pages merge automatically.
-              </p>
+              <>
+                <p className="mt-3.5 border-t border-dashed border-border pt-3 text-[0.82rem] text-ink-muted sm:hidden">
+                  Tip: Place the paper flat in bright light so every line is sharp.
+                </p>
+                <p className="mt-4 hidden border-t border-dashed border-border pt-3 text-[0.82rem] text-ink-subtle sm:block">
+                  Drop prescription photos or discharge PDFs here. Duplicate pages merge automatically.
+                </p>
+              </>
             )}
           </div>
         </div>
 
-        {/* Zone 2: Physical Blister Strips (optional) */}
+        {/* Zone 2: Physical Blister Strips (optional, collapsed on < lg until toggled or files added) */}
         <div
           onDragOver={(e) => {
             e.preventDefault();
@@ -386,92 +405,128 @@ export function UploadPanel({
           }}
           onDragLeave={() => setDragTarget(null)}
           onDrop={(e) => handleDrop("strip", e)}
-          className={`flex flex-col justify-between rounded-2xl border bg-canvas p-6 transition-colors ${
+          className={`flex flex-col justify-between rounded-2xl border bg-canvas p-4 transition-colors sm:p-6 ${
             dragTarget === "strip"
               ? "border-teal bg-teal-tint/50"
               : "border-border hover:border-border-strong"
           }`}
         >
           <div>
-            <div>
-              <h2 className="text-[1.05rem] font-semibold text-ink">
-                Physical blister strips
-              </h2>
-              <p className="text-muted-accessible mt-0.5 text-[0.82rem] text-ink-subtle">
-                Optional. Compare dispensed tablets against prescribed strength.
-              </p>
-            </div>
-
-            <div className="mt-5 flex flex-wrap gap-2.5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="rounded-full bg-surface-muted px-2.5 py-0.5 text-[0.68rem] font-bold uppercase tracking-wider text-ink-muted">
+                  Step 2 · Optional
+                </span>
+                <h2 className="mt-2 text-[1.05rem] font-semibold text-ink">
+                  Have your tablet strips?
+                </h2>
+                <p className="text-muted-accessible mt-0.5 text-[0.84rem] text-ink-muted">
+                  Check if the pharmacy gave the exact strength written by the doctor.
+                </p>
+              </div>
               <button
                 type="button"
-                onClick={() => stripInputRef.current?.click()}
-                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-border-strong bg-surface px-4 py-2.5 text-[0.85rem] font-medium text-ink transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal sm:w-auto"
+                onClick={() => setOptionalStripsOpen((prev) => !prev)}
+                aria-expanded={optionalStripsOpen || stripFiles.length > 0}
+                className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-lg border border-border-strong bg-surface px-3 py-1.5 text-[0.82rem] font-semibold text-ink hover:bg-surface-muted lg:hidden"
               >
-                <Upload className="h-4 w-4 text-teal" aria-hidden="true" />
-                <span>Add strip photos</span>
+                {optionalStripsOpen || stripFiles.length > 0 ? "Hide" : "+ Add"}
               </button>
-              <input
-                ref={stripInputRef}
-                type="file"
-                multiple
-                accept="image/jpeg,image/png,image/webp"
-                className="hidden"
-                data-testid="strip-file-input"
-                onChange={(e) => {
-                  void addFiles("strip", e.target.files);
-                  e.target.value = "";
-                }}
-              />
             </div>
 
-            {stripFiles.length > 0 ? (
-              <ul className="mt-4 space-y-2" aria-label="Selected blister strip files">
-                {stripFiles.map((item, idx) => (
-                  <li
-                    key={`${item.originalName}-${idx}`}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-[0.82rem]"
-                  >
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="truncate font-medium text-ink">
-                        {item.originalName}
-                      </span>
-                      <span
-                        className={`shrink-0 rounded-full px-2 py-0.5 text-[0.68rem] font-semibold ${
-                          item.qualityLevel === "blurry"
-                            ? "bg-crimson-fill text-crimson"
-                            : item.qualityLevel === "warn"
-                              ? "bg-amber-fill text-amber"
-                              : item.qualityLevel === "crisp"
-                                ? "bg-teal-tint text-teal-dark"
-                                : "bg-surface-muted text-ink-subtle"
-                        }`}
-                      >
-                        {item.qualityLabel}
-                      </span>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <span className="tabular-nums text-ink-subtle">
-                        {formatBytes(item.preparedBytes)}
-                        {item.compressed ? " (optimized)" : ""}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => removeFile("strip", idx)}
-                        aria-label={`Remove ${item.originalName}`}
-                        className="rounded p-1 text-ink-subtle hover:bg-surface-muted hover:text-crimson"
-                      >
-                        <X className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-4 border-t border-dashed border-border pt-3 text-[0.82rem] text-ink-subtle">
-                Drop foil strip photos here, or add them later in the Audit Room.
-              </p>
-            )}
+            {/* Keep inputs always mounted for reliable test & file access */}
+            <input
+              ref={stripInputRef}
+              type="file"
+              multiple
+              accept="image/jpeg,image/png,image/webp"
+              className="hidden"
+              data-testid="strip-file-input"
+              onChange={(e) => {
+                void addFiles("strip", e.target.files);
+                e.target.value = "";
+              }}
+            />
+            <input
+              ref={stripCameraRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="hidden"
+              onChange={(e) => {
+                void addFiles("strip", e.target.files);
+                e.target.value = "";
+              }}
+            />
+
+            <div className={optionalStripsOpen || stripFiles.length > 0 ? "block" : "hidden lg:block"}>
+              <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => stripCameraRef.current?.click()}
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-teal/50 bg-teal-tint/60 px-4 py-2.5 text-[0.9rem] font-semibold text-teal-dark transition-colors hover:bg-teal-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                >
+                  <Camera className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Take Strip Photo</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stripInputRef.current?.click()}
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface px-4 py-2.5 text-[0.9rem] font-medium text-ink transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                >
+                  <Upload className="h-4 w-4 shrink-0 text-teal" aria-hidden="true" />
+                  <span>Choose Strip Photo</span>
+                </button>
+              </div>
+
+              {stripFiles.length > 0 ? (
+                <ul className="mt-4 space-y-2" aria-label="Selected blister strip files">
+                  {stripFiles.map((item, idx) => (
+                    <li
+                      key={`${item.originalName}-${idx}`}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-[0.82rem]"
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="truncate font-medium text-ink">
+                          {item.originalName}
+                        </span>
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[0.68rem] font-semibold ${
+                            item.qualityLevel === "blurry"
+                              ? "bg-crimson-fill text-crimson"
+                              : item.qualityLevel === "warn"
+                                ? "bg-amber-fill text-amber"
+                                : item.qualityLevel === "crisp"
+                                  ? "bg-teal-tint text-teal-dark"
+                                  : "bg-surface-muted text-ink-subtle"
+                          }`}
+                        >
+                          {item.qualityLabel}
+                        </span>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <span className="tabular-nums text-ink-subtle">
+                          {formatBytes(item.preparedBytes)}
+                          {item.compressed ? " (optimized)" : ""}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => removeFile("strip", idx)}
+                          aria-label={`Remove ${item.originalName}`}
+                          className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg text-ink-subtle hover:bg-surface-muted hover:text-crimson"
+                        >
+                          <X className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-4 border-t border-dashed border-border pt-3 text-[0.82rem] text-ink-subtle">
+                  You can skip this now and add tablet strip photos on the next step.
+                </p>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -490,36 +545,63 @@ export function UploadPanel({
         </div>
       )}
 
-      {/* Primary Extract CTA + Privacy Notice */}
-      <div className="mt-5 flex flex-col gap-4 rounded-2xl border border-border bg-surface px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-start gap-2.5 text-[0.83rem] text-ink-muted">
-          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-teal" aria-hidden="true" />
-          <p>
-            <strong className="font-semibold text-ink">
-              Ephemeral Session (Auto-Wipe) is {ephemeral ? "on" : "off"}.
-            </strong>{" "}
-            {ephemeral
-              ? "Uploaded photos and session data delete automatically when you close this tab."
-              : "Use the header toggle for automatic tab-close cleanup, or click Wipe Patient Data at any time."}
-          </p>
-        </div>
+      {/* Primary Extract CTA — sticky thumb-zone bar on mobile only once a file is queued */}
+      <div
+        className={`mt-5 rounded-2xl border border-border bg-surface px-4 py-3.5 sm:px-5 sm:py-4 ${
+          rxFiles.length > 0
+            ? "sticky bottom-0 z-30 -mx-4 rounded-none border-x-0 border-b-0 border-t-border-strong bg-canvas/95 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:static sm:mx-0 sm:rounded-2xl sm:border sm:border-border sm:bg-surface"
+            : ""
+        }`}
+      >
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center justify-between gap-2 text-[0.84rem] text-ink-muted sm:justify-start">
+            {rxFiles.length === 0 ? (
+              <>
+                <span>Add a prescription photo above to continue.</span>
+                <a
+                  href="#sample-prescriptions"
+                  className="shrink-0 font-semibold text-teal-dark hover:underline sm:ml-2"
+                >
+                  Or try a sample ↓
+                </a>
+              </>
+            ) : (
+              <span className="font-semibold text-teal-dark">
+                {rxFiles.length} prescription {rxFiles.length === 1 ? "file" : "files"} ready. Tap below to continue.
+              </span>
+            )}
+          </div>
 
-        <button
-          type="button"
-          disabled={rxFiles.length === 0 || isExtracting || isPreparing}
-          onClick={handleSubmit}
-          data-testid="extract-submit-btn"
-          className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-teal px-5 py-2.5 text-[0.9rem] font-semibold text-canvas transition-colors hover:bg-teal-dark disabled:cursor-not-allowed disabled:bg-border-strong disabled:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal sm:w-auto"
-        >
-          <span>
-            {isPreparing
-              ? "Checking image quality..."
-              : isExtracting
-                ? "Extracting medications..."
-                : "Extract and open Audit Room"}
-          </span>
-          <ArrowRight className="h-4 w-4" aria-hidden="true" />
-        </button>
+          <button
+            type="button"
+            disabled={rxFiles.length === 0 || isExtracting || isPreparing}
+            onClick={handleSubmit}
+            data-testid="extract-submit-btn"
+            className="inline-flex min-h-[52px] w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-teal px-5 py-3 text-[0.95rem] font-semibold text-canvas transition-colors hover:bg-teal-dark disabled:cursor-not-allowed disabled:bg-border-strong disabled:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal sm:w-auto"
+          >
+            <span>
+              {isPreparing
+                ? "Checking photo sharpness..."
+                : isExtracting
+                  ? "Reading your prescription..."
+                  : "Read My Prescription"}
+            </span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      {/* Plain privacy note */}
+      <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-border bg-surface/70 px-4 py-3 text-[0.82rem] text-ink-muted">
+        <Lock className="mt-0.5 h-4 w-4 shrink-0 text-teal" aria-hidden="true" />
+        <p>
+          <strong className="font-semibold text-ink">
+            Auto-Delete is {ephemeral ? "On" : "Off"}:
+          </strong>{" "}
+          {ephemeral
+            ? "Your photos are erased automatically when you close this page."
+            : "Tap Auto-Delete in the top bar to erase photos automatically when closing this page."}
+        </p>
       </div>
 
       {/* Live AI pipeline trace while extracting */}
@@ -530,13 +612,13 @@ export function UploadPanel({
       )}
 
       {/* Sample clinical cases for first-time exploration */}
-      <div className="mt-12">
+      <div id="sample-prescriptions" className="mt-10 scroll-mt-24 sm:mt-12">
         <div className="mb-4">
           <h2 className="text-[1.25rem] font-semibold tracking-[-0.02em] text-ink">
-            Try a sample clinical case
+            Try a Sample Prescription
           </h2>
           <p className="text-muted-accessible mt-1 text-[0.88rem] text-ink-muted">
-            No prescription on hand? Open a real-world sample to inspect extraction, dose math, and strip verification.
+            No prescription nearby? Tap an example below to see how it works.
           </p>
         </div>
 
@@ -570,8 +652,8 @@ export function UploadPanel({
                   </p>
                 </div>
 
-                <div className="mt-5 flex items-center justify-between border-t border-border pt-3 text-[0.82rem] font-semibold text-teal-dark">
-                  <span>{isBusy ? "Opening sample..." : "Open sample"}</span>
+                <div className="mt-5 flex items-center justify-between border-t border-border pt-3 text-[0.85rem] font-semibold text-teal-dark">
+                  <span>{isBusy ? "Opening example..." : "Try This Example"}</span>
                   <ArrowRight
                     className="h-4 w-4 transition-transform group-hover:translate-x-1"
                     aria-hidden="true"

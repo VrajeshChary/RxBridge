@@ -25,7 +25,7 @@ describe("UploadPanel", () => {
     );
 
     expect(
-      screen.getByRole("heading", { name: "Scan Prescription & Strips" }),
+      screen.getByRole("heading", { name: "Check Your Prescription" }),
     ).toBeInTheDocument();
 
     const demoA = screen.getByTestId("demo-card-scenario-a");

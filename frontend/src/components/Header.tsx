@@ -30,11 +30,22 @@ const STEPS: ReadonlyArray<{
   label: string;
   shortLabel: string;
 }> = [
-  { id: "upload", num: "1", label: "Upload", shortLabel: "Upload" },
-  { id: "audit", num: "2", label: "Audit Room", shortLabel: "Audit" },
-  { id: "plan", num: "3", label: "Care Plan", shortLabel: "Plan" },
-  { id: "voice", num: "4", label: "Voice Guide", shortLabel: "Voice" },
+  { id: "upload", num: "1", label: "Add Photo", shortLabel: "Photo" },
+  { id: "audit", num: "2", label: "Check List", shortLabel: "Check" },
+  { id: "plan", num: "3", label: "Daily Schedule", shortLabel: "Plan" },
+  { id: "voice", num: "4", label: "Voice & Chat", shortLabel: "Ask" },
 ];
+
+const STEP_GUIDANCE: Record<WorkflowStep, string> = {
+  upload:
+    'Step 1 of 4 — Take a photo of your prescription, then tap "Read My Prescription".',
+  audit:
+    'Step 2 of 4 — Check each medicine against your photo. Tap "Confirm" on yellow items.',
+  plan:
+    'Step 3 of 4 — Check warnings, read your daily schedule, or tap "Ask & Listen".',
+  voice:
+    'Step 4 of 4 — Pick your language, then tap "Tap to Speak" or tap a question below.',
+};
 
 export function Header({
   mode,
@@ -121,8 +132,8 @@ export function Header({
               <span
                 className={
                   mode === "live"
-                    ? "inline-flex items-center gap-1 rounded-full border border-teal/30 bg-teal-tint px-1.5 py-0.5 text-[0.6rem] font-semibold uppercase tracking-normal text-teal-dark sm:gap-1.5 sm:px-2 sm:text-[0.7rem] sm:tracking-wide"
-                    : "inline-flex items-center gap-1 rounded-full border border-border-strong bg-surface px-1.5 py-0.5 text-[0.6rem] font-semibold uppercase tracking-normal text-ink-muted sm:gap-1.5 sm:px-2 sm:text-[0.7rem] sm:tracking-wide"
+                    ? "hidden items-center gap-1.5 rounded-full border border-teal/30 bg-teal-tint px-2 py-0.5 text-[0.7rem] font-semibold uppercase tracking-wide text-teal-dark sm:inline-flex"
+                    : "hidden items-center gap-1.5 rounded-full border border-border-strong bg-surface px-2 py-0.5 text-[0.7rem] font-semibold uppercase tracking-wide text-ink-muted sm:inline-flex"
                 }
                 data-testid="mode-pill"
               >
@@ -146,14 +157,14 @@ export function Header({
             aria-pressed={largeText}
             aria-label="Toggle large text"
             data-testid="toggle-large-text"
-            className={`inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-lg border px-1.5 py-1.5 text-[0.68rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal sm:min-h-0 sm:gap-1.5 sm:px-3 sm:text-[0.8rem] ${
+            className={`inline-flex min-h-[42px] shrink-0 items-center gap-1 rounded-lg border px-2 py-1.5 text-[0.72rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal sm:min-h-0 sm:gap-1.5 sm:px-3 sm:text-[0.8rem] ${
               largeText
                 ? "border-ink bg-ink text-canvas"
                 : "border-border bg-canvas text-ink hover:bg-surface"
             }`}
           >
-            <Type className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-            <span className="whitespace-nowrap sm:hidden">Large</span>
+            <Type className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="whitespace-nowrap sm:hidden">Big Text</span>
             <span className="hidden whitespace-nowrap sm:inline">Large Text</span>
           </button>
 
@@ -161,17 +172,18 @@ export function Header({
             type="button"
             onClick={onToggleEphemeral}
             aria-pressed={ephemeral}
-            aria-label="Toggle ephemeral session"
+            aria-label="Toggle auto-delete privacy mode"
             data-testid="toggle-ephemeral"
-            title="Auto-wipe uploaded files and session state when you close this tab"
-            className={`inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-lg border px-1.5 py-1.5 text-[0.68rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal sm:min-h-0 sm:gap-1.5 sm:px-3 sm:text-[0.8rem] ${
+            title="Deletes your photos automatically when you close this page"
+            className={`inline-flex min-h-[42px] shrink-0 items-center gap-1 rounded-lg border px-2 py-1.5 text-[0.72rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal sm:min-h-0 sm:gap-1.5 sm:px-3 sm:text-[0.8rem] ${
               ephemeral
                 ? "border-teal bg-teal-tint text-teal-dark"
                 : "border-border bg-canvas text-ink-muted hover:bg-surface hover:text-ink"
             }`}
           >
-            <EyeOff className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-            <span className="hidden whitespace-nowrap sm:inline">Ephemeral Session</span>
+            <EyeOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="whitespace-nowrap sm:hidden">Private</span>
+            <span className="hidden whitespace-nowrap sm:inline">Auto-Delete</span>
             <span
               className={`rounded px-1 py-0.5 text-[0.6rem] font-semibold uppercase sm:ml-0.5 sm:px-1.5 sm:text-[0.65rem] ${
                 ephemeral
@@ -190,23 +202,22 @@ export function Header({
               disabled={isWiping}
               aria-label="Wipe Patient Data"
               data-testid="wipe-patient-data"
-              className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-lg border border-crimson-border/50 bg-crimson-fill/60 px-1.5 py-1.5 text-[0.68rem] font-semibold text-crimson transition-colors hover:bg-crimson hover:text-canvas disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson sm:min-h-0 sm:gap-1.5 sm:px-3 sm:text-[0.8rem]"
+              className="inline-flex min-h-[42px] shrink-0 items-center gap-1 rounded-lg border border-crimson-border/50 bg-crimson-fill/60 px-2 py-1.5 text-[0.72rem] font-semibold text-crimson transition-colors hover:bg-crimson hover:text-canvas disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson sm:min-h-0 sm:gap-1.5 sm:px-3 sm:text-[0.8rem]"
             >
-              <Trash2 className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-              <span className="whitespace-nowrap sm:hidden">{isWiping ? "Wiping..." : "Wipe"}</span>
+              <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="whitespace-nowrap sm:hidden">{isWiping ? "Deleting..." : "Delete"}</span>
               <span className="hidden whitespace-nowrap sm:inline">{isWiping ? "Wiping..." : "Wipe Patient Data"}</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Row 2: Persistent 4-step workflow stepper */}
+      {/* Row 2: Persistent full-width 4-step workflow stepper */}
       <div className="border-t border-border bg-surface/80">
-        <div className="mx-auto flex max-w-7xl items-center px-3 py-1 sm:px-6 sm:py-2 lg:px-8">
-          {/* 4-step horizontal stepper */}
+        <div className="mx-auto flex max-w-7xl items-center px-2.5 py-1.5 sm:px-6 sm:py-2 lg:px-8">
           <nav
             aria-label="Workflow steps"
-            className="no-scrollbar flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto py-0.5 sm:gap-x-1.5 sm:py-0"
+            className="grid w-full grid-cols-4 gap-1 sm:flex sm:w-auto sm:flex-nowrap sm:items-center sm:gap-x-1.5"
           >
             {STEPS.map((step, idx) => {
               const isActive = activeStep === step.id;
@@ -214,14 +225,14 @@ export function Header({
               const done = isStepComplete(step.id);
 
               return (
-                <div key={step.id} className="flex shrink-0 items-center">
+                <div key={step.id} className="flex min-w-0 items-center">
                   <button
                     type="button"
                     disabled={!enabled}
                     onClick={() => onSelectStep(step.id)}
                     aria-current={isActive ? "step" : undefined}
                     data-testid={`step-${step.id}`}
-                    className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-md px-2 py-1.5 text-[0.75rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal sm:min-h-0 sm:gap-2 sm:px-2.5 sm:text-[0.8rem] ${
+                    className={`inline-flex min-h-[42px] w-full items-center justify-center gap-1 rounded-md px-1.5 py-1.5 text-[0.72rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal sm:min-h-0 sm:w-auto sm:gap-2 sm:px-2.5 sm:text-[0.8rem] ${
                       isActive
                         ? "bg-canvas text-ink ring-1 ring-border-strong"
                         : done
@@ -232,7 +243,7 @@ export function Header({
                     }`}
                   >
                     <span
-                      className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[0.7rem] font-semibold tabular-nums ${
+                      className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[0.68rem] font-semibold tabular-nums ${
                         isActive
                           ? "bg-teal text-canvas"
                           : done
@@ -246,7 +257,7 @@ export function Header({
                         step.num
                       )}
                     </span>
-                    <span className="whitespace-nowrap sm:hidden">{step.shortLabel}</span>
+                    <span className="truncate sm:hidden">{step.shortLabel}</span>
                     <span className="hidden whitespace-nowrap sm:inline">{step.label}</span>
                   </button>
                   {idx < STEPS.length - 1 && (
@@ -259,6 +270,13 @@ export function Header({
               );
             })}
           </nav>
+        </div>
+        {/* Plain-language "what to do right now" guidance strip */}
+        <div
+          data-testid="step-guidance-strip"
+          className="border-t border-border/70 bg-teal-tint/45 px-3 py-1.5 text-center text-[0.76rem] font-medium leading-snug text-teal-dark sm:px-6 sm:text-left sm:text-[0.8rem] lg:px-8"
+        >
+          <div className="mx-auto max-w-7xl">{STEP_GUIDANCE[activeStep]}</div>
         </div>
       </div>
     </header>

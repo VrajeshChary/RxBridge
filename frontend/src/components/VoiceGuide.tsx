@@ -592,41 +592,46 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
   return (
     <section className="rx-fade-in mx-auto max-w-7xl px-4 pt-6 pb-[env(safe-area-inset-bottom)] sm:px-6 lg:px-8">
       {/* Header + Language pills */}
-      <div className="mb-5 flex flex-col gap-4 border-b border-border pb-4 lg:mb-6 lg:flex-row lg:items-end lg:justify-between">
+      <div className="mb-5 flex flex-col gap-3 border-b border-border pb-4 lg:mb-6 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="text-[1.5rem] font-semibold tracking-[-0.025em] text-ink sm:text-[1.85rem]">
-            Voice Guide
+            Ask About Your Medicines
           </h1>
-          <p className="text-muted-accessible mt-1 text-[0.88rem] text-ink-muted">
-            Ask in English, Telugu, Hindi, Tamil, Tenglish, or Hinglish.
+          <p className="text-muted-accessible mt-1 text-[0.9rem] text-ink-muted">
+            1. Pick your language below. 2. Tap &ldquo;Tap to Speak&rdquo; or tap any question.
           </p>
         </div>
 
-        <div
-          role="group"
-          aria-label="Select guidance language"
-          className="flex flex-wrap items-center gap-1.5"
-        >
-          {LANGUAGES.map((code) => {
-            const meta = getLanguageMeta(code);
-            const active = language === code;
-            return (
-              <button
-                key={code}
-                type="button"
-                onClick={() => switchLanguage(code)}
-                data-testid={`lang-pill-${code}`}
-                aria-pressed={active}
-                className={`inline-flex min-h-[40px] items-center justify-center rounded-full border px-3.5 py-1.5 text-[0.85rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
-                  active
-                    ? "border-teal bg-teal text-canvas"
-                    : "border-border bg-canvas text-ink hover:bg-surface"
-                }`}
-              >
-                {meta.nativeLabel}
-              </button>
-            );
-          })}
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[0.74rem] font-semibold uppercase tracking-wide text-ink-subtle">
+            Choose Language:
+          </span>
+          <div
+            role="group"
+            aria-label="Select guidance language"
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            {LANGUAGES.map((code) => {
+              const meta = getLanguageMeta(code);
+              const active = language === code;
+              return (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => switchLanguage(code)}
+                  data-testid={`lang-pill-${code}`}
+                  aria-pressed={active}
+                  className={`inline-flex min-h-[44px] items-center justify-center rounded-full border px-3.5 py-1.5 text-[0.86rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
+                    active
+                      ? "border-teal bg-teal text-canvas"
+                      : "border-border bg-canvas text-ink hover:bg-surface"
+                  }`}
+                >
+                  {meta.nativeLabel}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -728,20 +733,20 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                   type="button"
                   onClick={stopLiveVoice}
                   data-testid="mic-stop-btn"
-                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg bg-crimson px-4 py-2.5 text-[0.86rem] font-semibold text-canvas transition-colors hover:bg-crimson/90 sm:flex-none sm:px-5 lg:text-[0.88rem]"
+                  className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-crimson px-4 py-2.5 text-[0.9rem] font-semibold text-canvas transition-colors hover:bg-crimson/90 sm:flex-none sm:px-5 lg:text-[0.88rem]"
                 >
                   <MicOff className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Stop Mic</span>
+                  <span>Stop Speaking</span>
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => void startLiveVoice()}
                   data-testid="mic-start-btn"
-                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg bg-teal px-4 py-2.5 text-[0.86rem] font-semibold text-canvas transition-colors hover:bg-teal-dark sm:flex-none sm:px-5 lg:text-[0.88rem]"
+                  className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-teal px-4 py-2.5 text-[0.9rem] font-semibold text-canvas transition-colors hover:bg-teal-dark sm:flex-none sm:px-5 lg:text-[0.88rem]"
                 >
                   <Mic className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Start Live Voice</span>
+                  <span>Tap to Speak</span>
                 </button>
               )}
 
@@ -750,10 +755,10 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                 onClick={handleInterrupt}
                 disabled={!isOrbActive}
                 data-testid="barge-in-btn"
-                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border-strong bg-canvas px-3.5 py-2.5 text-[0.85rem] font-medium text-ink transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-45 sm:px-4"
+                className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-border-strong bg-canvas px-3.5 py-2.5 text-[0.85rem] font-medium text-ink transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-45 sm:px-4"
               >
                 <Hand className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Interrupt</span>
+                <span>Pause</span>
               </button>
             </div>
 
@@ -775,7 +780,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
                   <VolumeX className="h-3.5 w-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
                 )}
                 <span>
-                  Browser voice readout: {autoSpeak ? "On" : "Off"}
+                  Read answers aloud: {autoSpeak ? "On" : "Off"}
                 </span>
               </button>
             </div>
@@ -789,7 +794,9 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
               <p className="font-semibold text-ink">
                 Text + TTS fallback active
               </p>
-              <p className="mt-0.5 text-ink-muted">{fallbackReason}</p>
+              <p className="mt-0.5 text-ink-muted">
+                Live mic is unavailable right now — type or tap a question below and tap &ldquo;Listen&rdquo; to hear answers aloud.
+              </p>
             </div>
           )}
         </div>
@@ -927,6 +934,9 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
 
           {/* Language-specific Quick-Ask Chips (INV-08) */}
           <div className="border-t border-border bg-surface/60 px-4 py-2.5">
+            <p className="mb-1.5 text-[0.74rem] font-semibold uppercase tracking-wide text-ink-subtle">
+              Tap a common question:
+            </p>
             <div className="flex flex-wrap gap-1.5">
               {langMeta.quickAsks.map((chip) => (
                 <button

@@ -53,11 +53,11 @@ export interface AuditRoomProps {
 }
 
 const FOOD_OPTIONS: ReadonlyArray<{ value: FoodRelation; label: string }> = [
-  { value: "before_food", label: "Before food (AC)" },
-  { value: "after_food", label: "After food (PC)" },
+  { value: "before_food", label: "Before food" },
+  { value: "after_food", label: "After food" },
   { value: "with_food", label: "With food" },
   { value: "any", label: "Any time" },
-  { value: "unknown", label: "Confirm timing" },
+  { value: "unknown", label: "Not sure yet" },
 ];
 
 export function AuditRoom({
@@ -78,6 +78,7 @@ export function AuditRoom({
   );
   const [hoveredDrugId, setHoveredDrugId] = useState<string | null>(null);
   const [activePageIndex, setActivePageIndex] = useState<number>(0);
+  const [photoCollapsed, setPhotoCollapsed] = useState<boolean>(false);
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState<boolean>(false);
@@ -227,6 +228,19 @@ export function AuditRoom({
     }
   }
 
+  function jumpToFirstYellowItem() {
+    const firstId = unconfirmedFlaggedIds[0];
+    if (!firstId) return;
+    const targetDrug = drugs.find((d) => d.id === firstId);
+    if (targetDrug) {
+      focusDrugFromCard(targetDrug);
+    }
+    const el = cardRefs.current.get(firstId);
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }
+
   function handleZoomDelta(delta: number) {
     setZoom((prev) => {
       const next = Math.max(0.75, Math.min(3.0, Number((prev + delta).toFixed(2))));
@@ -279,10 +293,10 @@ export function AuditRoom({
       <div className="mb-5 flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-[1.5rem] font-semibold tracking-[-0.025em] text-ink sm:text-[1.75rem]">
-            Audit Room
+            Check Your Medicines
           </h1>
-          <p className="text-muted-accessible mt-1 text-[0.88rem] text-ink-muted">
-            Match each bounding box to its row and confirm every amber entry before safety checks run.
+          <p className="text-muted-accessible mt-1 text-[0.9rem] text-ink-muted">
+            Compare the list below with your photo. Fix any mistake, then tap &ldquo;Confirm&rdquo; on every yellow card.
           </p>
         </div>
 
@@ -381,6 +395,30 @@ export function AuditRoom({
         </div>
       )}
 
+      {/* Actionable jump banner for unconfirmed yellow items */}
+      {totalBlockedCount > 0 && (
+        <div
+          role="status"
+          data-testid="yellow-jump-banner"
+          className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-border bg-amber-fill px-4 py-3 text-[0.88rem] text-ink"
+        >
+          <div className="flex items-center gap-2.5">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber" aria-hidden="true" />
+            <span className="font-semibold">
+              {totalBlockedCount} yellow {totalBlockedCount === 1 ? "medicine needs" : "medicines need"} your confirmation before continuing.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={jumpToFirstYellowItem}
+            data-testid="jump-to-yellow-btn"
+            className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-lg bg-amber px-3.5 py-1.5 text-[0.82rem] font-semibold text-canvas transition-colors hover:bg-amber/90"
+          >
+            Jump to Yellow Item
+          </button>
+        </div>
+      )}
+
       {/* Split-screen workspace */}
       <div className="grid grid-cols-1 gap-6 md:grid-cols-12">
         {/* LEFT: Image viewer + aligned SVG bounding boxes */}
@@ -426,6 +464,13 @@ export function AuditRoom({
               <div className="flex items-center gap-1">
                 <button
                   type="button"
+                  onClick={() => setPhotoCollapsed((prev) => !prev)}
+                  className="mr-1 inline-flex min-h-[40px] shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-border-strong bg-canvas px-2.5 text-[0.75rem] font-semibold text-ink hover:bg-surface-muted md:hidden"
+                >
+                  {photoCollapsed ? "Show Photo" : "Hide Photo"}
+                </button>
+                <button
+                  type="button"
                   onClick={() => handleZoomDelta(-0.25)}
                   aria-label="Zoom out"
                   className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-md border border-border bg-canvas text-ink hover:bg-surface-muted lg:min-h-[34px] lg:min-w-[34px]"
@@ -465,7 +510,9 @@ export function AuditRoom({
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerEnd}
               onPointerCancel={handlePointerEnd}
-              className={`rx-canvas-grid relative flex min-h-[340px] items-center justify-center overflow-hidden p-4 ${
+              className={`rx-canvas-grid relative items-center justify-center overflow-hidden p-4 ${
+                photoCollapsed ? "hidden md:flex" : "flex min-h-[340px]"
+              } ${
                 zoom > 1
                   ? `touch-none ${isDragging ? "cursor-grabbing" : "cursor-grab"}`
                   : "touch-pan-y"
@@ -600,15 +647,20 @@ export function AuditRoom({
             </div>
 
             {/* Color legend */}
-            <div className="flex flex-wrap items-center gap-4 border-t border-border bg-surface px-4 py-2.5 text-[0.78rem] text-ink-muted">
-              <span className="inline-flex items-center gap-2">
-                <span className="h-3 w-3 rounded-sm border-2 border-teal bg-teal-soft/60" />
-                High confidence or confirmed
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-4 py-2.5 text-[0.78rem] text-ink-muted">
+              <span className="font-medium text-ink">
+                Tap a colored box to jump to that medicine
               </span>
-              <span className="inline-flex items-center gap-2">
-                <span className="h-3 w-3 rounded-sm border-2 border-amber bg-amber-fill" />
-                Needs human review (&lt;85% or missing field)
-              </span>
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-3 w-3 rounded-sm border-2 border-teal bg-teal-soft/60" />
+                  Teal = Clear
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-3 w-3 rounded-sm border-2 border-amber bg-amber-fill" />
+                  Yellow = Please check
+                </span>
+              </div>
             </div>
           </div>
 
@@ -845,7 +897,7 @@ export function AuditRoom({
                           }}
                           data-testid={`confirm-drug-${drug.id}`}
                           aria-pressed={drug.verified_by_human}
-                          className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-[0.78rem] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal lg:min-h-[34px] lg:min-w-[34px] ${
+                          className={`inline-flex min-h-[46px] min-w-[96px] items-center justify-center gap-1.5 rounded-lg border px-3.5 py-2 text-[0.84rem] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal lg:min-h-[38px] lg:min-w-[88px] lg:text-[0.78rem] ${
                             drug.verified_by_human
                               ? "border-teal bg-teal text-canvas hover:bg-teal-dark"
                               : unconfirmedReview
@@ -895,8 +947,8 @@ export function AuditRoom({
                   {/* Editable fields */}
                   <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     <label className="block sm:col-span-2">
-                      <span className="text-[0.72rem] font-semibold uppercase tracking-wide text-ink-subtle">
-                        Brand or medicine name
+                      <span className="text-[0.74rem] font-semibold uppercase tracking-wide text-ink-subtle">
+                        Medicine name
                       </span>
                       <input
                         type="text"
@@ -936,13 +988,13 @@ export function AuditRoom({
                     </label>
 
                     <label className="block">
-                      <span className="text-[0.72rem] font-semibold uppercase tracking-wide text-ink-subtle">
-                        Frequency
+                      <span className="text-[0.74rem] font-semibold uppercase tracking-wide text-ink-subtle">
+                        How often
                       </span>
                       <input
                         type="text"
                         value={drug.frequency_raw ?? ""}
-                        placeholder="e.g., BD, TDS, 1-0-1, SOS"
+                        placeholder="e.g., 1-0-1, Morning & Night, or SOS"
                         onChange={(e) => {
                           const val = e.target.value;
                           updateDrugField(drug.id, (cur) =>
@@ -954,8 +1006,8 @@ export function AuditRoom({
                     </label>
 
                     <label className="block md:col-span-2 lg:col-span-1">
-                      <span className="text-[0.72rem] font-semibold uppercase tracking-wide text-ink-subtle">
-                        Food timing
+                      <span className="text-[0.74rem] font-semibold uppercase tracking-wide text-ink-subtle">
+                        With food
                       </span>
                       <select
                         value={drug.schedule.food_relation}
@@ -984,8 +1036,8 @@ export function AuditRoom({
                     </label>
 
                     <label className="block md:col-span-2 lg:col-span-1">
-                      <span className="text-[0.72rem] font-semibold uppercase tracking-wide text-ink-subtle">
-                        Duration (days)
+                      <span className="text-[0.74rem] font-semibold uppercase tracking-wide text-ink-subtle">
+                        How many days
                       </span>
                       <input
                         type="number"
@@ -1010,11 +1062,11 @@ export function AuditRoom({
                   </div>
 
                   {/* Quick schedule summary footer */}
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-[0.76rem] text-ink-subtle">
-                    <span className="tabular-nums">
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-[0.78rem] text-ink-muted">
+                    <span className="tabular-nums font-medium">
                       {asNeeded
-                        ? "As needed / confirm timing (0-0-0)"
-                        : `Schedule: ${drug.schedule.morning}-${drug.schedule.afternoon}-${drug.schedule.night} · ${formatFoodShort(drug.schedule.food_relation)}`}
+                        ? "Only when needed — confirm timing"
+                        : `Morning: ${drug.schedule.morning} · Afternoon: ${drug.schedule.afternoon} · Night: ${drug.schedule.night} · ${formatFoodShort(drug.schedule.food_relation)}`}
                     </span>
                     {drug.generic_hint && (
                       <span className="truncate font-medium text-ink-muted">
@@ -1029,24 +1081,33 @@ export function AuditRoom({
 
           {/* Non-overlapping Safety Gate Action Footer */}
           <div className="sticky bottom-0 z-30 -mx-4 border-t border-border-strong bg-canvas/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm md:static md:mx-0 md:mt-2 md:rounded-2xl md:border md:bg-surface md:p-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="text-[0.82rem]">
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[0.84rem]">
                 {drugs.length === 0 ? (
                   <p className="font-semibold text-amber">
-                    Add at least one medication to run safety checks.
+                    Add at least one medicine to continue.
                   </p>
                 ) : hasBlankName ? (
                   <p className="font-semibold text-amber">
-                    Enter a medicine name for every added row before checking safety.
+                    Enter a medicine name for every added row before continuing.
                   </p>
                 ) : totalBlockedCount > 0 ? (
-                  <p className="font-semibold text-amber">
-                    Confirm {totalBlockedCount} amber{" "}
-                    {totalBlockedCount === 1 ? "row" : "rows"} to unlock safety verification.
-                  </p>
+                  <>
+                    <p className="font-semibold text-amber">
+                      Tap &ldquo;Confirm&rdquo; on {totalBlockedCount} yellow{" "}
+                      {totalBlockedCount === 1 ? "medicine" : "medicines"} above.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={jumpToFirstYellowItem}
+                      className="rounded-md bg-amber-fill px-2.5 py-1 text-[0.78rem] font-semibold text-amber hover:bg-amber hover:text-canvas"
+                    >
+                      Next Yellow Item
+                    </button>
+                  </>
                 ) : (
                   <p className="font-semibold text-teal-dark">
-                    All flagged rows verified. Ready for molecule, interaction, and strip analysis.
+                    All medicines checked. Ready to build your daily schedule.
                   </p>
                 )}
               </div>
@@ -1056,10 +1117,10 @@ export function AuditRoom({
                 disabled={gateLocked || isConfirming}
                 onClick={() => onConfirmSession(drugs)}
                 data-testid="confirm-and-check-safety"
-                className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-teal px-5 py-2.5 text-[0.88rem] font-semibold text-canvas transition-colors hover:bg-teal-dark disabled:cursor-not-allowed disabled:bg-border-strong disabled:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal sm:w-auto"
+                className="inline-flex min-h-[50px] w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-teal px-5 py-2.5 text-[0.92rem] font-semibold text-canvas transition-colors hover:bg-teal-dark disabled:cursor-not-allowed disabled:bg-border-strong disabled:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal sm:w-auto"
               >
                 <span>
-                  {isConfirming ? "Checking safety..." : "Confirm & Check Safety"}
+                  {isConfirming ? "Checking safety..." : "Check Safety & Make Schedule"}
                 </span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>

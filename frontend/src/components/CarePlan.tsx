@@ -667,62 +667,66 @@ export function CarePlan({
       <div className="mb-6 flex flex-col gap-4 border-b border-border pb-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="text-[1.5rem] font-semibold tracking-[-0.025em] text-ink sm:text-[1.85rem]">
-            Care Plan
+            Your Daily Medicine Schedule
           </h1>
-          <p className="text-muted-accessible mt-1 text-[0.88rem] text-ink-muted">
+          <p className="text-muted-accessible mt-1 text-[0.9rem] text-ink-muted">
             {sortedFlags.length === 0
-              ? "No duplicate active ingredients or dispensing mismatches found."
-              : `${sortedFlags.length} clinical safety ${sortedFlags.length === 1 ? "alert" : "alerts"} with source citations.`}
+              ? "No duplicate medicines or strength mismatches were found."
+              : `${sortedFlags.length} important ${sortedFlags.length === 1 ? "warning" : "warnings"} found — read below and check with your doctor or pharmacist.`}
           </p>
         </div>
 
-        <div className="no-print grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+        <div className="no-print flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           <button
             type="button"
-            onClick={() => void handleCopySummary()}
-            data-testid="copy-summary-btn"
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-border-strong bg-canvas px-2.5 py-2 text-center text-[0.82rem] font-medium leading-tight text-ink transition-colors hover:bg-surface sm:px-3.5"
+            onClick={onOpenVoiceGuide}
+            data-testid="open-voice-guide-btn"
+            className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl bg-teal px-4 py-2.5 text-center text-[0.92rem] font-semibold leading-tight text-canvas transition-colors hover:bg-teal-dark sm:order-last sm:min-h-[44px] sm:w-auto sm:text-[0.85rem]"
           >
-            {summaryCopied ? (
-              <>
-                <Check className="h-4 w-4 shrink-0 text-teal" aria-hidden="true" />
-                <span>Copied</span>
-              </>
-            ) : (
-              <>
-                <Copy className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
-                <span>Copy Caregiver Summary</span>
-              </>
-            )}
+            <span>Ask &amp; Listen in Your Language</span>
+            <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-border-strong bg-canvas px-2.5 py-2 text-center text-[0.82rem] font-medium leading-tight text-ink transition-colors hover:bg-surface sm:px-3.5"
-          >
-            <Printer className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
-            <span>Print Summary</span>
-          </button>
+
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+            <button
+              type="button"
+              onClick={() => void handleCopySummary()}
+              data-testid="copy-summary-btn"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-border-strong bg-canvas px-2.5 py-2 text-center text-[0.82rem] font-medium leading-tight text-ink transition-colors hover:bg-surface sm:px-3.5"
+            >
+              {summaryCopied ? (
+                <>
+                  <Check className="h-4 w-4 shrink-0 text-teal" aria-hidden="true" />
+                  <span>Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
+                  <span>Copy Schedule</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-border-strong bg-canvas px-2.5 py-2 text-center text-[0.82rem] font-medium leading-tight text-ink transition-colors hover:bg-surface sm:px-3.5"
+            >
+              <Printer className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
+              <span>Print Chart</span>
+            </button>
+          </div>
+
           <button
             type="button"
             disabled={isExportingFhir}
             onClick={handleFhirClick}
             data-testid="export-fhir-btn"
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-teal bg-teal-tint px-2.5 py-2 text-center text-[0.82rem] font-semibold leading-tight text-teal-dark transition-colors hover:bg-teal hover:text-canvas disabled:opacity-50 sm:px-3.5"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg border border-teal/50 bg-teal-tint px-3 py-2 text-center text-[0.82rem] font-semibold leading-tight text-teal-dark transition-colors hover:bg-teal hover:text-canvas disabled:opacity-50 sm:w-auto sm:px-3.5"
           >
             <FileCode2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>
-              {isExportingFhir ? "Generating FHIR..." : "Download ABDM FHIR R4"}
+              {isExportingFhir ? "Preparing file..." : "Doctor File (ABDM FHIR)"}
             </span>
-          </button>
-          <button
-            type="button"
-            onClick={onOpenVoiceGuide}
-            data-testid="open-voice-guide-btn"
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-teal px-2.5 py-2 text-center text-[0.85rem] font-semibold leading-tight text-canvas transition-colors hover:bg-teal-dark sm:px-4"
-          >
-            <span>Open Voice Guide</span>
-            <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -756,149 +760,11 @@ export function CarePlan({
         </section>
       )}
 
-      {/* Daily Active Molecule Load & FDC Decomposition (INV-03) */}
-      <section aria-label="Daily active molecule load" className="mb-8">
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-[1.1rem] font-semibold text-ink">
-            Active molecule load
-          </h2>
-          <span className="text-[0.76rem] font-medium text-ink-subtle">
-            Combined daily mg across prescribed brands
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 divide-y divide-border overflow-hidden rounded-xl border border-border bg-canvas lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-          {/* Molecule Load Rows */}
-          <div className="divide-y divide-border lg:col-span-7">
-            {moleculeLoads.length === 0 ? (
-              <p className="p-5 text-[0.85rem] text-ink-subtle">
-                No scheduled daily molecule totals computed.
-              </p>
-            ) : (
-              moleculeLoads.map((load) => {
-                const maxVal = load.max_safe_daily_mg ?? null;
-                const rawRatio =
-                  load.ratio_to_max ??
-                  (maxVal && maxVal > 0 ? load.total_daily_mg / maxVal : null);
-                const percent =
-                  rawRatio !== null ? Math.min(100, Math.round(rawRatio * 100)) : 35;
-                const isDanger =
-                  load.exceeds_recommended_max ||
-                  (rawRatio !== null && rawRatio >= 0.85);
-                const isCaution =
-                  !isDanger && rawRatio !== null && rawRatio >= 0.65;
-
-                return (
-                  <div
-                    key={load.generic_molecule}
-                    data-testid={`molecule-load-${load.generic_molecule.toLowerCase().replace(/\s+/g, "-")}`}
-                    className="p-4"
-                  >
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <span className="text-[0.92rem] font-semibold text-ink">
-                        {load.generic_molecule}
-                      </span>
-                      <span
-                        className={`tabular-nums text-[0.9rem] font-bold ${
-                          isDanger
-                            ? "text-crimson"
-                            : isCaution
-                              ? "text-amber"
-                              : "text-teal-dark"
-                        }`}
-                      >
-                        {Math.round(load.total_daily_mg)} {load.unit}
-                        {maxVal !== null
-                          ? ` / ${Math.round(maxVal)} ${load.unit} max`
-                          : " / day"}
-                      </span>
-                    </div>
-
-                    <div className="relative mt-2 h-2.5 overflow-hidden rounded-full bg-surface-muted">
-                      <div
-                        className={`h-full rounded-full transition-all duration-300 ${
-                          isDanger
-                            ? "bg-crimson"
-                            : isCaution
-                              ? "bg-amber"
-                              : "bg-teal"
-                        }`}
-                        style={{ width: `${percent > 0 ? Math.max(3, percent) : 0}%` }}
-                      />
-                    </div>
-
-                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[0.76rem] text-ink-muted">
-                      <span>{load.source_drugs.join(" + ")}</span>
-                      {rawRatio !== null && (
-                        <span className="tabular-nums font-semibold">
-                          {Math.round(rawRatio * 100)}% of daily ceiling
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-
-          {/* Brand to molecule map (flat 1px-divided rows) */}
-          <div className="p-4 lg:col-span-5">
-            <h3 className="mb-2 text-[0.82rem] font-semibold uppercase tracking-wider text-ink-subtle">
-              Brand to molecule map
-            </h3>
-            {fdcGroups.size === 0 ? (
-              <p className="text-[0.84rem] text-ink-subtle">
-                No mappings recorded.
-              </p>
-            ) : (
-              <ul className="divide-y divide-border">
-                {Array.from(fdcGroups.entries()).map(([brand, items]) => {
-                  const isFdc = items.some((i) => i.is_fdc) || items.length > 1;
-                  return (
-                    <li key={brand} className="py-2.5 first:pt-1 last:pb-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[0.88rem] font-semibold text-ink">
-                          {brand}
-                        </span>
-                        {isFdc && (
-                          <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[0.66rem] font-semibold uppercase tracking-wide text-ink-muted">
-                            FDC
-                          </span>
-                        )}
-                      </div>
-                      <ul className="mt-1 space-y-0.5 text-[0.78rem] text-ink-muted">
-                        {items.map((item, idx) => (
-                          <li
-                            key={`${brand}-${item.generic_molecule}-${idx}`}
-                            className="flex items-center justify-between gap-2"
-                          >
-                            <span>{item.generic_molecule}</span>
-                            <span className="tabular-nums text-ink-subtle">
-                              {item.strength_mg !== null &&
-                              item.strength_mg !== undefined
-                                ? `${item.strength_mg} ${item.unit}`
-                                : item.unit}
-                              {item.daily_dose_mg
-                                ? ` (${Math.round(item.daily_dose_mg)} ${item.unit}/day)`
-                                : ""}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* Strip Cross-Match Section */}
+      {/* Strip Cross-Match Section (placed immediately after warnings) */}
       {session.strip_matches.length > 0 && (
         <section aria-label="Blister strip cross-match" className="mb-8">
           <h2 className="mb-3 text-[1.1rem] font-semibold text-ink">
-            Prescription vs. physical pill strip check
+            Pharmacy strip check
           </h2>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {session.strip_matches.map((match) => (
@@ -908,36 +774,36 @@ export function CarePlan({
         </section>
       )}
 
-      {/* Zero-Jargon Visual Pill Timeline (INV-05) */}
+      {/* Zero-Jargon Visual Pill Timeline (prioritized BEFORE ingredient math for patients) */}
       <section aria-label="Visual daily pill timeline" className="mb-8">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-[1.1rem] font-semibold text-ink">
-            Daily pill schedule
+          <h2 className="text-[1.15rem] font-semibold text-ink">
+            When to take each medicine
           </h2>
-          <span className="text-[0.76rem] font-medium text-ink-subtle">
-            SOS, PRN, and unconfirmed timings stay in As Needed / Confirm Timing
+          <span className="text-[0.78rem] font-medium text-ink-muted">
+            Check before/after food tags on each row
           </span>
         </div>
 
         <div className="print-grid-compact grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <TimelineSlot
             title="Morning"
-            subtitle="After waking / breakfast"
+            subtitle="After waking / Breakfast"
             items={timeline.morning}
           />
           <TimelineSlot
             title="Afternoon"
-            subtitle="Midday / lunch"
+            subtitle="Lunchtime"
             items={timeline.afternoon}
           />
           <TimelineSlot
             title="Evening / Night"
-            subtitle="Dinner / bedtime"
+            subtitle="Dinner / Bedtime"
             items={timeline.night}
           />
           <TimelineSlot
             title="As Needed / Confirm Timing"
-            subtitle="Do not take on a fixed schedule"
+            subtitle="Only when needed — do not take daily unless advised"
             items={timeline.as_needed_or_confirm}
             isAsNeeded
           />
@@ -1060,6 +926,164 @@ export function CarePlan({
           </div>
         )}
       </section>
+
+      {/* Active Ingredient Breakdown (technical detail placed after schedule) */}
+      <section aria-label="Daily active molecule load" className="mb-8">
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-[1.1rem] font-semibold text-ink">
+            Active Ingredient Breakdown
+          </h2>
+          <span className="text-[0.76rem] font-medium text-ink-subtle">
+            Combined daily amount across all brands — useful for your doctor or pharmacist
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 divide-y divide-border overflow-hidden rounded-xl border border-border bg-canvas lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+          {/* Molecule Load Rows */}
+          <div className="divide-y divide-border lg:col-span-7">
+            {moleculeLoads.length === 0 ? (
+              <p className="p-5 text-[0.85rem] text-ink-subtle">
+                No scheduled daily molecule totals computed.
+              </p>
+            ) : (
+              moleculeLoads.map((load) => {
+                const maxVal = load.max_safe_daily_mg ?? null;
+                const rawRatio =
+                  load.ratio_to_max ??
+                  (maxVal && maxVal > 0 ? load.total_daily_mg / maxVal : null);
+                const percent =
+                  rawRatio !== null ? Math.min(100, Math.round(rawRatio * 100)) : 35;
+                const isDanger =
+                  load.exceeds_recommended_max ||
+                  (rawRatio !== null && rawRatio >= 0.85);
+                const isCaution =
+                  !isDanger && rawRatio !== null && rawRatio >= 0.65;
+
+                return (
+                  <div
+                    key={load.generic_molecule}
+                    data-testid={`molecule-load-${load.generic_molecule.toLowerCase().replace(/\s+/g, "-")}`}
+                    className="p-4"
+                  >
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <span className="text-[0.92rem] font-semibold text-ink">
+                        {load.generic_molecule}
+                      </span>
+                      <span
+                        className={`tabular-nums text-[0.9rem] font-bold ${
+                          isDanger
+                            ? "text-crimson"
+                            : isCaution
+                              ? "text-amber"
+                              : "text-teal-dark"
+                        }`}
+                      >
+                        {Math.round(load.total_daily_mg)} {load.unit}
+                        {maxVal !== null
+                          ? ` / ${Math.round(maxVal)} ${load.unit} max`
+                          : " / day"}
+                      </span>
+                    </div>
+
+                    <div className="relative mt-2 h-2.5 overflow-hidden rounded-full bg-surface-muted">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          isDanger
+                            ? "bg-crimson"
+                            : isCaution
+                              ? "bg-amber"
+                              : "bg-teal"
+                        }`}
+                        style={{ width: `${percent > 0 ? Math.max(3, percent) : 0}%` }}
+                      />
+                    </div>
+
+                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[0.76rem] text-ink-muted">
+                      <span>{load.source_drugs.join(" + ")}</span>
+                      {rawRatio !== null && (
+                        <span className="tabular-nums font-semibold">
+                          {Math.round(rawRatio * 100)}% of daily ceiling
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Brand to molecule map (flat 1px-divided rows) */}
+          <div className="p-4 lg:col-span-5">
+            <h3 className="mb-2 text-[0.82rem] font-semibold uppercase tracking-wider text-ink-subtle">
+              Brand to ingredient map
+            </h3>
+            {fdcGroups.size === 0 ? (
+              <p className="text-[0.84rem] text-ink-subtle">
+                No mappings recorded.
+              </p>
+            ) : (
+              <ul className="divide-y divide-border">
+                {Array.from(fdcGroups.entries()).map(([brand, items]) => {
+                  const isFdc = items.some((i) => i.is_fdc) || items.length > 1;
+                  return (
+                    <li key={brand} className="py-2.5 first:pt-1 last:pb-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[0.88rem] font-semibold text-ink">
+                          {brand}
+                        </span>
+                        {isFdc && (
+                          <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[0.66rem] font-semibold uppercase tracking-wide text-ink-muted">
+                            Combination
+                          </span>
+                        )}
+                      </div>
+                      <ul className="mt-1 space-y-0.5 text-[0.78rem] text-ink-muted">
+                        {items.map((item, idx) => (
+                          <li
+                            key={`${brand}-${item.generic_molecule}-${idx}`}
+                            className="flex items-center justify-between gap-2"
+                          >
+                            <span>{item.generic_molecule}</span>
+                            <span className="tabular-nums text-ink-subtle">
+                              {item.strength_mg !== null &&
+                              item.strength_mg !== undefined
+                                ? `${item.strength_mg} ${item.unit}`
+                                : item.unit}
+                              {item.daily_dose_mg
+                                ? ` (${Math.round(item.daily_dose_mg)} ${item.unit}/day)`
+                                : ""}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Bottom next-step CTA */}
+      <div className="no-print mb-6 flex flex-col gap-3 rounded-2xl border border-teal/30 bg-teal-tint/50 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-[1.02rem] font-semibold text-ink">
+            Have a question about these medicines?
+          </h2>
+          <p className="mt-0.5 text-[0.85rem] text-ink-muted">
+            Ask aloud or tap a common question in Telugu, Hindi, Tamil, Kannada, Malayalam, or English.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onOpenVoiceGuide}
+          className="inline-flex min-h-[50px] w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-teal px-5 py-2.5 text-[0.92rem] font-semibold text-canvas transition-colors hover:bg-teal-dark sm:w-auto"
+        >
+          <span>Ask by Voice or Text</span>
+          <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+        </button>
+      </div>
 
       {/* FHIR R4 Preview Modal (INV-09) */}
       {fhirBundle !== null && (

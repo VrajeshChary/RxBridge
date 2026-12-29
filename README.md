@@ -9,7 +9,7 @@ RxBridge AI converts prescription photos, discharge PDFs, and medicine blister s
 - **Live URL (no login required):** [https://rxbridge-ai-441597538998.asia-south1.run.app](https://rxbridge-ai-441597538998.asia-south1.run.app)
 - **Canonical Alias:** `https://rxbridge-ai-5cdz7uoohq-el.a.run.app`
 - **GCP Project & Region:** `gdp-event-5oh2qd` (`asia-south1`, Mumbai)
-- **Active Revision:** `rxbridge-ai-00011-vn4` (`100%` traffic; rollback: `rxbridge-ai-00010-5wv`)
+- **Active Revision:** `rxbridge-ai-00013-gn2` (`100%` traffic; rollback: `rxbridge-ai-00012-ngp`)
 - **Runtime Identity:** `rxbridge-run-sa@gdp-event-5oh2qd.iam.gserviceaccount.com` (least-privilege service account)
 - **Persistence:** Firestore Native `(default)` (`asia-south1`, 24-hour TTL on `sessions.expire_at`) and GCS `gs://rxbridge-uploads-gdp-event-5oh2qd` (uniform IAM, public access prevention, 24-hour auto-delete lifecycle)
 - **Live Health Probe:** `GET https://rxbridge-ai-441597538998.asia-south1.run.app/health` (`200 OK`, `gemini_mode: "live"`, `storage_backend: "gcp"`)
@@ -94,7 +94,7 @@ cd frontend && npx tsc --noEmit && npx vitest run && npm run build
 - **Teardown:** `.\infra\teardown.ps1 -Confirm` (add `-DeleteService` to delete `rxbridge-ai`).
 - **Rollback command:**
   ```bash
-  gcloud run services update-traffic rxbridge-ai --to-revisions=rxbridge-ai-00010-5wv=100 --region=asia-south1 --project=gdp-event-5oh2qd --quiet
+  gcloud run services update-traffic rxbridge-ai --to-revisions=rxbridge-ai-00012-ngp=100 --region=asia-south1 --project=gdp-event-5oh2qd --quiet
   ```
 
 ## Safety Disclaimer
