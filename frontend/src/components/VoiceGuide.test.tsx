@@ -383,4 +383,76 @@ describe("VoiceGuide", () => {
     });
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
+
+  it("merges streaming model_transcript deltas into one bubble per turn and starts a new bubble after turn_complete", async () => {
+    class StreamingWebSocket {
+      static readonly OPEN = 1;
+      readyState = 1;
+      binaryType = "arraybuffer";
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      onerror: (() => void) | null = null;
+      onclose: (() => void) | null = null;
+
+      constructor() {
+        setTimeout(() => {
+          this.emit({ type: "ready", language: "en" });
+          this.emit({ type: "model_transcript", text: "Always" });
+          this.emit({ type: "model_transcript", text: " verify" });
+          this.emit({ type: "model_transcript", text: " with your doctor." });
+          this.emit({ type: "turn_complete", language: "en" });
+          this.emit({ type: "model_transcript", text: "Next turn reply." });
+        }, 0);
+      }
+
+      emit(payload: Record<string, unknown>) {
+        this.onmessage?.(
+          new MessageEvent("message", { data: JSON.stringify(payload) }),
+        );
+      }
+
+      send() {
+        // no-op
+      }
+
+      close() {
+        this.onclose?.();
+      }
+    }
+
+    vi.stubGlobal("WebSocket", StreamingWebSocket);
+    Object.defineProperty(navigator, "mediaDevices", {
+      value: {
+        getUserMedia: vi.fn(async () => ({
+          getTracks: () => [{ stop: vi.fn() }],
+        })),
+      },
+      configurable: true,
+    });
+    vi.stubGlobal(
+      "AudioContext",
+      class MockAudioContext {
+        sampleRate = 48000;
+        createMediaStreamSource() {
+          return { connect: vi.fn() };
+        }
+        createScriptProcessor() {
+          return { connect: vi.fn(), disconnect: vi.fn(), onaudioprocess: null };
+        }
+        destination = {};
+        async close() {
+          return undefined;
+        }
+      },
+    );
+
+    render(<VoiceGuide session={makeVerifiedSession()} />);
+    fireEvent.click(screen.getByTestId("mic-start-btn"));
+
+    await waitFor(() => {
+      expect(screen.getAllByTestId("chat-msg-assistant")).toHaveLength(2);
+    });
+    const bubbles = screen.getAllByTestId("chat-msg-assistant");
+    expect(bubbles[0]).toHaveTextContent("Always verify with your doctor.");
+    expect(bubbles[1]).toHaveTextContent("Next turn reply.");
+  });
 });

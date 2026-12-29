@@ -4,7 +4,7 @@
 **Verification date:** 2026-12-29 UTC
 **Target service:** `rxbridge-ai` (`asia-south1`, project `gdp-event-5oh2qd`, project number `441597538998`)
 **Live production URL:** `https://rxbridge-ai-441597538998.asia-south1.run.app` (canonical Cloud Run alias `https://rxbridge-ai-5cdz7uoohq-el.a.run.app`)
-**Active revision:** `rxbridge-ai-00009-gvf` (`100%` traffic; rollback: `rxbridge-ai-00007-bx8`)
+**Active revision:** `rxbridge-ai-00010-5wv` (`100%` traffic; rollback: `rxbridge-ai-00009-gvf`)
 **Runtime service account:** `rxbridge-run-sa@gdp-event-5oh2qd.iam.gserviceaccount.com`
 **Cloud Storage bucket:** `gs://rxbridge-uploads-gdp-event-5oh2qd`
 
@@ -14,7 +14,7 @@ Configuration, CI/CD, and signoff documentation are synchronized to the producti
 
 Automated test suites recorded for this release candidate:
 - Backend pytest (unit, invariants, hardening, zero-mock, voice clarity, and AI evals): `90/90` passing.
-- Frontend Vitest suite: `43/43` passing (`9/9` test files, production clinical UI with manual Audit Room medication editing and zero hackathon/demo chrome).
+- Frontend Vitest suite: `44/44` passing (`9/9` test files, including streaming live transcript merge regression test).
 - Deterministic AI evaluation suite: `18/18` passing.
 
 Key configuration updates aligned for the upcoming redeploy:
@@ -31,7 +31,7 @@ Key configuration updates aligned for the upcoming redeploy:
 | GCP Project Number | `441597538998` |
 | Region | `asia-south1` |
 | Cloud Run service | `rxbridge-ai` |
-| Active revision | `rxbridge-ai-00009-gvf` (`100%` traffic) |
+| Active revision | `rxbridge-ai-00010-5wv` (`100%` traffic) |
 | Primary live URL | `https://rxbridge-ai-441597538998.asia-south1.run.app` |
 | Canonical Cloud Run alias | `https://rxbridge-ai-5cdz7uoohq-el.a.run.app` |
 | Runtime service account | `rxbridge-run-sa@gdp-event-5oh2qd.iam.gserviceaccount.com` |
@@ -47,7 +47,7 @@ Key configuration updates aligned for the upcoming redeploy:
 | Gate | Reported result | Status |
 | :--- | :--- | :--- |
 | Backend pytest suite | `90/90` passed | PASS |
-| Frontend Vitest suite | `43/43` passed (`9/9` files) | PASS |
+| Frontend Vitest suite | `44/44` passed (`9/9` files) | PASS |
 | Deterministic AI eval suite | `18/18` passed | PASS |
 | Responsive 5-viewport live check (`rxbridge-ai-00009-gvf`) | `375×812`, `390×844` (+ Large Text & touch pan), `768×1024`, `1024×768`, `1440×900`: `overflow=0`, `clipped=0`, `smallInputCount=0` on all mobile/tablet views, phone header `106px`, `0` console/network errors | PASS |
 
@@ -61,6 +61,6 @@ Key configuration updates aligned for the upcoming redeploy:
   3. Re-run live smoke probes for upload preflight, HITL gate (`INV-01`), FDC decomposition (`INV-03`), FHIR R4 export (`INV-09`), multilingual Q&A (`INV-08`), WebSocket voice proxy (`INV-07`), and hard wipe (`INV-10`).
   4. Verify zero `severity>=ERROR` entries in Cloud Logging and `0` residual objects in `gs://rxbridge-uploads-gdp-event-5oh2qd` after test session wipe.
 - **Unverified in this config-sync turn:** live `gcloud` inspection of `gdp-event-5oh2qd`, live HTTP/WebSocket probes against `https://rxbridge-ai-441597538998.asia-south1.run.app`, and Stage 4 Cloud Build deployment execution.
-- **Rollback baseline:** `rxbridge-ai-00007-bx8` remains available for instant traffic rollback.
+- **Rollback baseline:** `rxbridge-ai-00009-gvf` remains available for instant traffic rollback.
 
 VERDICT: PASS

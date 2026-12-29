@@ -736,14 +736,19 @@ async def handle_voice_websocket(
                                     await ws.send_bytes(pcm_bytes)
                         out_tr = getattr(sc, "output_transcription", None)
                         if out_tr and getattr(out_tr, "text", None):
-                            await _send_event(
-                                ws,
-                                VoiceServerEvent(
-                                    type="model_transcript",
-                                    text=validate_clinical_output(out_tr.text, require_banner=False),
-                                    language=current_lang,
-                                ),
-                            )
+                            raw_chunk = out_tr.text
+                            lead_space = " " if raw_chunk[:1].isspace() else ""
+                            trail_space = " " if raw_chunk[-1:].isspace() else ""
+                            cleaned = validate_clinical_output(raw_chunk, require_banner=False)
+                            if cleaned:
+                                await _send_event(
+                                    ws,
+                                    VoiceServerEvent(
+                                        type="model_transcript",
+                                        text=f"{lead_space}{cleaned}{trail_space}",
+                                        language=current_lang,
+                                    ),
+                                )
                         if getattr(sc, "turn_complete", False):
                             await _send_event(ws, VoiceServerEvent(type="turn_complete", language=current_lang))
 

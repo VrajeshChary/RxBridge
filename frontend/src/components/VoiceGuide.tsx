@@ -146,6 +146,15 @@ function FormattedReplyText({ text }: { text: string }) {
   );
 }
 
+function appendTranscriptDelta(existing: string, delta: string): string {
+  if (!existing) return delta.trimStart();
+  if (!delta) return existing;
+  if (/\s$/.test(existing) || /^\s/.test(delta) || /^[.,!?;:)\]}"'’”]/.test(delta)) {
+    return existing + delta;
+  }
+  return `${existing} ${delta}`;
+}
+
 export function VoiceGuide({ session }: VoiceGuideProps) {
   const [language, setLanguage] = useState<LanguageCode>("en");
   const [connState, setConnState] = useState<VoiceConnectionState>("idle");
@@ -161,6 +170,8 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
   const audioCtxRef = useRef<AudioContext | null>(null);
   const processorRef = useRef<ScriptProcessorNode | null>(null);
   const playbackRef = useRef<PcmPlaybackQueue | null>(null);
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
+  const activeLiveAssistantIdRef = useRef<string | null>(null);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
   const manualStopRef = useRef<boolean>(false);
   const reconnectAttemptsRef = useRef<number>(0);
@@ -174,11 +185,11 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
   const langMeta = getLanguageMeta(language);
 
   useEffect(() => {
-    const el = scrollEndRef.current;
-    if (el && typeof el.scrollIntoView === "function") {
-      el.scrollIntoView({ behavior: "smooth" });
+    const container = messagesContainerRef.current;
+    if (container) {
+      container.scrollTop = container.scrollHeight;
     }
-  }, [messages.length]);
+  }, [messages]);
 
   useEffect(() => {
     return () => {
@@ -239,6 +250,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
       wsRef.current = null;
     }
     playbackRef.current?.interrupt();
+    activeLiveAssistantIdRef.current = null;
   }
 
   function enterFallback(reason: string) {
@@ -271,6 +283,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
   function handleInterrupt() {
     playbackRef.current?.interrupt();
     stopAllTts();
+    activeLiveAssistantIdRef.current = null;
     setIsSpeakingTts(false);
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ type: "end_turn" }));
@@ -333,29 +346,59 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
           break;
         case "transcript":
           if (parsed.text) {
+            activeLiveAssistantIdRef.current = null;
             const textVal = parsed.text;
             setMessages((prev) => [
               ...prev,
-              { id: createId(), role: "user", text: textVal, language },
+              { id: createId(), role: "user", text: textVal, language: targetLang },
             ]);
           }
           break;
         case "model_transcript":
           if (parsed.text) {
-            const textVal = parsed.text;
-            setMessages((prev) => [
-              ...prev,
-              {
-                id: createId(),
-                role: "assistant",
-                text: textVal,
-                language,
-                disclaimer: SAFETY_BANNER,
-              },
-            ]);
+            const chunk = parsed.text;
+            const activeId = activeLiveAssistantIdRef.current;
+            if (activeId) {
+              setMessages((prev) => {
+                const idx = prev.findIndex((m) => m.id === activeId);
+                if (idx === -1) {
+                  return [
+                    ...prev,
+                    {
+                      id: activeId,
+                      role: "assistant",
+                      text: chunk.trimStart(),
+                      language: targetLang,
+                      disclaimer: SAFETY_BANNER,
+                    },
+                  ];
+                }
+                const next = [...prev];
+                const cur = next[idx]!;
+                next[idx] = {
+                  ...cur,
+                  text: appendTranscriptDelta(cur.text, chunk),
+                };
+                return next;
+              });
+            } else {
+              const newId = createId();
+              activeLiveAssistantIdRef.current = newId;
+              setMessages((prev) => [
+                ...prev,
+                {
+                  id: newId,
+                  role: "assistant",
+                  text: chunk.trimStart(),
+                  language: targetLang,
+                  disclaimer: SAFETY_BANNER,
+                },
+              ]);
+            }
           }
           break;
         case "turn_complete":
+          activeLiveAssistantIdRef.current = null;
           setConnState("live");
           break;
         case "fallback_required":
@@ -473,6 +516,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
     if (trimmed.length === 0 || isSending) return;
 
     setInputText("");
+    activeLiveAssistantIdRef.current = null;
     setMessages((prev) => [
       ...prev,
       { id: createId(), role: "user", text: trimmed, language },
@@ -751,7 +795,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
         </div>
 
         {/* RIGHT: Grounded Q&A transcript + Quick-Ask chips */}
-        <div className="flex min-h-[380px] flex-col overflow-hidden rounded-2xl border border-border bg-canvas sm:min-h-[440px] lg:col-span-7 lg:min-h-[480px]">
+        <div className="flex h-[480px] max-h-[72dvh] flex-col overflow-hidden rounded-2xl border border-border bg-canvas sm:h-[540px] lg:col-span-7 lg:h-[600px] lg:max-h-[78dvh]">
           <div className="flex items-center justify-between border-b border-border bg-surface px-4 py-3">
             <div className="flex items-center gap-2">
               <MessageSquare className="h-4 w-4 text-teal" aria-hidden="true" />
@@ -765,7 +809,7 @@ export function VoiceGuide({ session }: VoiceGuideProps) {
           </div>
 
           {/* Messages */}
-          <div className="flex-1 space-y-3 overflow-y-auto p-4">
+          <div ref={messagesContainerRef} className="flex-1 space-y-3 overflow-y-auto p-4">
             {messages.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center py-8 text-center">
                 <p className="text-[0.92rem] font-medium text-ink">
