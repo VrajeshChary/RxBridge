@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Idempotent GCP infrastructure provisioning for RxBridge AI (gdp-event-j2xxpm / asia-south1).
+    Idempotent GCP infrastructure provisioning for RxBridge AI (gdp-event-5oh2qd / asia-south1).
 .DESCRIPTION
     1. Enables all 11 required GCP APIs.
     2. Stores GEMINI_API_KEY (from local .env) into Secret Manager secret 'gemini-api-key'
@@ -13,14 +13,14 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$ProjectId = "gdp-event-j2xxpm",
+    [string]$ProjectId = "gdp-event-5oh2qd",
     [string]$Region = "asia-south1",
-    [string]$BucketName = "rxbridge-uploads-gdp-event-j2xxpm",
+    [string]$BucketName = "rxbridge-uploads-gdp-event-5oh2qd",
     [string]$ArtifactRepo = "cloud-run-source-deploy",
     [string]$SecretName = "gemini-api-key",
     [string]$InteractionsSecretName = "gemini-interactions-key",
     [string]$RunSaId = "rxbridge-run-sa",
-    [string]$DefaultComputeSa = "584502847106-compute@developer.gserviceaccount.com",
+    [string]$DefaultComputeSa = "441597538998-compute@developer.gserviceaccount.com",
     [string]$InteractionsApiKey = ""
 )
 

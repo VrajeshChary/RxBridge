@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { MotionConfig } from "framer-motion";
 import { Header } from "./components/Header";
 import { UploadPanel } from "./components/UploadPanel";
 import { AuditRoom } from "./components/AuditRoom";
@@ -258,79 +259,83 @@ export function App() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-canvas text-ink">
-      <Header
-        mode={mode}
-        activeStep={activeStep}
-        session={session}
-        largeText={largeText}
-        ephemeral={ephemeral}
-        isLoadingScenario={isLoadingScenario}
-        isWiping={isWiping}
-        onSelectStep={handleSelectStep}
-        onLaunchDemo={(id) => void handleLaunchDemo(id)}
-        onToggleLargeText={() => setLargeText((prev) => !prev)}
-        onToggleEphemeral={() => setEphemeral((prev) => !prev)}
-        onWipeData={() => void handleWipeData()}
-        onGoHome={() => setActiveStep("upload")}
-      />
+    <MotionConfig reducedMotion="user">
+      <div className="flex min-h-screen flex-col bg-canvas text-ink">
+        <Header
+          mode={mode}
+          activeStep={activeStep}
+          session={session}
+          largeText={largeText}
+          ephemeral={ephemeral}
+          isLoadingScenario={isLoadingScenario}
+          isWiping={isWiping}
+          onSelectStep={handleSelectStep}
+          onLaunchDemo={(id) => void handleLaunchDemo(id)}
+          onToggleLargeText={() => setLargeText((prev) => !prev)}
+          onToggleEphemeral={() => setEphemeral((prev) => !prev)}
+          onWipeData={() => void handleWipeData()}
+          onGoHome={() => setActiveStep("upload")}
+        />
 
-      <main className="flex-1">
-        {activeStep === "upload" && (
-          <UploadPanel
-            scenarios={scenarios}
-            ephemeral={ephemeral}
-            isExtracting={isExtracting}
-            isLoadingScenario={isLoadingScenario}
-            qualityError={qualityError}
-            generalError={generalError}
-            generalErrorRetryable={generalErrorRetryable}
-            wipeNotice={wipeNotice}
-            onExtract={(rx, strips) => void handleExtract(rx, strips)}
-            onLaunchDemo={(id) => void handleLaunchDemo(id)}
-            onDismissErrors={clearErrors}
-          />
-        )}
+        <main className="flex-1">
+          {activeStep === "upload" && (
+            <UploadPanel
+              scenarios={scenarios}
+              ephemeral={ephemeral}
+              largeText={largeText}
+              isExtracting={isExtracting}
+              isLoadingScenario={isLoadingScenario}
+              qualityError={qualityError}
+              generalError={generalError}
+              generalErrorRetryable={generalErrorRetryable}
+              wipeNotice={wipeNotice}
+              onExtract={(rx, strips) => void handleExtract(rx, strips)}
+              onLaunchDemo={(id) => void handleLaunchDemo(id)}
+              onDismissErrors={clearErrors}
+            />
+          )}
 
-        {activeStep === "audit" && session !== null && (
-          <AuditRoom
-            session={session}
-            isConfirming={isConfirming}
-            isUploadingStrips={isUploadingStrips}
-            hitlError={hitlError}
-            actionError={auditError}
-            actionErrorRetryable={auditErrorRetryable}
-            onConfirmSession={(drugs) => void handleConfirmSession(drugs)}
-            onUploadStrips={(files) => void handleUploadStrips(files)}
-            onClearErrors={() => {
-              setHitlError(null);
-              setAuditError(null);
-              setAuditErrorRetryable(false);
-            }}
-          />
-        )}
+          {activeStep === "audit" && session !== null && (
+            <AuditRoom
+              session={session}
+              isConfirming={isConfirming}
+              isUploadingStrips={isUploadingStrips}
+              hitlError={hitlError}
+              actionError={auditError}
+              actionErrorRetryable={auditErrorRetryable}
+              onConfirmSession={(drugs) => void handleConfirmSession(drugs)}
+              onUploadStrips={(files) => void handleUploadStrips(files)}
+              onClearErrors={() => {
+                setHitlError(null);
+                setAuditError(null);
+                setAuditErrorRetryable(false);
+              }}
+            />
+          )}
 
-        {activeStep === "plan" && session !== null && session.status === "VERIFIED" && (
-          <CarePlan
-            session={session}
-            isExportingFhir={isExportingFhir}
-            fhirError={fhirError}
-            onExportFhir={handleExportFhir}
-            onOpenVoiceGuide={() => setActiveStep("voice")}
-          />
-        )}
+          {activeStep === "plan" && session !== null && session.status === "VERIFIED" && (
+            <CarePlan
+              session={session}
+              isExportingFhir={isExportingFhir}
+              fhirError={fhirError}
+              onExportFhir={handleExportFhir}
+              onOpenVoiceGuide={() => setActiveStep("voice")}
+            />
+          )}
 
-        {activeStep === "voice" && session !== null && session.status === "VERIFIED" && (
-          <VoiceGuide session={session} />
-        )}
-      </main>
+          {activeStep === "voice" && session !== null && session.status === "VERIFIED" && (
+            <VoiceGuide session={session} />
+          )}
+        </main>
 
-      <footer className="no-print border-t border-border bg-surface py-3">
-        <div className="mx-auto max-w-7xl px-4 text-[0.76rem] text-ink-subtle sm:px-6 lg:px-8">
-          RxBridge AI · Clinical medication verification
-        </div>
-      </footer>
-    </div>
+        <footer className="no-print border-t border-border bg-surface py-5">
+          <div className="swiss-container flex flex-wrap items-center justify-between gap-2">
+            <span className="type-eyebrow">RxBridge AI</span>
+            <span className="type-eyebrow">Clinical Medication Verification · Non-Diagnostic Co-Pilot</span>
+          </div>
+        </footer>
+      </div>
+    </MotionConfig>
   );
 }
 

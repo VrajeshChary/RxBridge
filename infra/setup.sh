@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PROJECT_ID="${PROJECT_ID:-gemini-sprints26hyd-1338}"
+PROJECT_ID="${PROJECT_ID:-gdp-event-5oh2qd}"
 REGION="${REGION:-asia-south1}"
-BUCKET_NAME="${BUCKET_NAME:-rxbridge-uploads-gemini-sprints26hyd-1338}"
+BUCKET_NAME="${BUCKET_NAME:-rxbridge-uploads-gdp-event-5oh2qd}"
 ARTIFACT_REPO="${ARTIFACT_REPO:-cloud-run-source-deploy}"
 SECRET_NAME="${SECRET_NAME:-gemini-api-key}"
-DEFAULT_COMPUTE_SA="${DEFAULT_COMPUTE_SA:-897211380135-compute@developer.gserviceaccount.com}"
+DEFAULT_COMPUTE_SA="${DEFAULT_COMPUTE_SA:-441597538998-compute@developer.gserviceaccount.com}"
+RUN_SA_ID="${RUN_SA_ID:-rxbridge-run-sa}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LIFECYCLE_FILE="${SCRIPT_DIR}/lifecycle-24h.json"
@@ -17,9 +18,21 @@ if ! command -v gcloud >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "1/6 Enabling Firestore API (if not already enabled)..."
-# Enable Cloud Firestore API for session persistence.
-gcloud services enable firestore.googleapis.com --project="${PROJECT_ID}" --quiet
+echo "1/6 Enabling required APIs on ${PROJECT_ID}..."
+# Enable all 11 required Google Cloud APIs for RxBridge AI.
+gcloud services enable \
+  run.googleapis.com \
+  cloudbuild.googleapis.com \
+  artifactregistry.googleapis.com \
+  secretmanager.googleapis.com \
+  firestore.googleapis.com \
+  storage.googleapis.com \
+  logging.googleapis.com \
+  monitoring.googleapis.com \
+  cloudtrace.googleapis.com \
+  generativelanguage.googleapis.com \
+  aiplatform.googleapis.com \
+  --project="${PROJECT_ID}" --quiet
 
 echo "2/6 Inspecting Firestore databases in ${PROJECT_ID}..."
 # List existing Firestore databases as JSON to detect mode and naming.
@@ -75,31 +88,32 @@ else
   gcloud storage buckets create "gs://${BUCKET_NAME}" --location="${REGION}" --uniform-bucket-level-access --public-access-prevention --lifecycle-file="${LIFECYCLE_FILE}" --project="${PROJECT_ID}" --quiet
 fi
 
-echo "4/6 Binding bucket-level storage.objectAdmin to runtime SA and checking secret IAM..."
-# Grant bucket-scoped object read/write/delete access to the active Cloud Run runtime identity.
-gcloud storage buckets add-iam-policy-binding "gs://${BUCKET_NAME}" --member="serviceAccount:${DEFAULT_COMPUTE_SA}" --role="roles/storage.objectAdmin" --project="${PROJECT_ID}" --quiet || echo "Warning: bucket IAM binding failed; continuing."
-
-# Verify IAM policy on Secret Manager secret without printing secret payload.
-gcloud secrets get-iam-policy "${SECRET_NAME}" --project="${PROJECT_ID}" --format="json(bindings.role,bindings.members)" --quiet || echo "Warning: could not read IAM policy for ${SECRET_NAME}."
-
-echo "5/6 Applying Artifact Registry cleanup policy to ${ARTIFACT_REPO}..."
-# Keep 5 newest container tags and delete untagged/old images after 7 days.
-gcloud artifacts repositories set-cleanup-policies "${ARTIFACT_REPO}" --location="${REGION}" --policy="${AR_POLICY_FILE}" --project="${PROJECT_ID}" --quiet || echo "Warning: AR cleanup policy failed; continuing."
-
-echo "6/6 Checking optional dedicated service account rxbridge-run-sa..."
-# Attempt optional dedicated service account creation (may fail in restricted sandboxes).
-if gcloud iam service-accounts create rxbridge-run-sa --display-name="RxBridge AI Cloud Run runtime" --project="${PROJECT_ID}" --quiet >/dev/null 2>&1; then
-  RUN_SA="serviceAccount:rxbridge-run-sa@${PROJECT_ID}.iam.gserviceaccount.com"
-  for ROLE in roles/datastore.user roles/storage.objectAdmin roles/secretmanager.secretAccessor roles/logging.logWriter; do
-    # Attempt least-privilege role binding for rxbridge-run-sa.
-    gcloud projects add-iam-policy-binding "${PROJECT_ID}" --member="${RUN_SA}" --role="${ROLE}" --quiet >/dev/null 2>&1 || echo "Warning: could not bind ${ROLE} to rxbridge-run-sa. See DECISIONS.md ADR-005."
-  done
-else
-  echo "Warning: skipping rxbridge-run-sa creation (insufficient IAM or already exists). See DECISIONS.md ADR-005."
+echo "4/6 Configuring least-privilege runtime SA ${RUN_SA_ID}@${PROJECT_ID}.iam.gserviceaccount.com..."
+ACTIVE_SA="${RUN_SA_ID}@${PROJECT_ID}.iam.gserviceaccount.com"
+if ! gcloud iam service-accounts describe "${ACTIVE_SA}" --project="${PROJECT_ID}" --format="value(email)" --quiet >/dev/null 2>&1; then
+  if ! gcloud iam service-accounts create "${RUN_SA_ID}" --display-name="RxBridge AI Cloud Run runtime" --project="${PROJECT_ID}" --quiet >/dev/null 2>&1; then
+    echo "Warning: falling back to ${DEFAULT_COMPUTE_SA}."
+    ACTIVE_SA="${DEFAULT_COMPUTE_SA}"
+  fi
 fi
+SA_MEMBER="serviceAccount:${ACTIVE_SA}"
+# Grant scoped secret and bucket roles plus project-scoped Firestore/Logging/Trace roles.
+gcloud secrets add-iam-policy-binding "${SECRET_NAME}" --member="${SA_MEMBER}" --role="roles/secretmanager.secretAccessor" --project="${PROJECT_ID}" --quiet >/dev/null || echo "Warning: secret IAM binding skipped; verify secret exists."
+gcloud storage buckets add-iam-policy-binding "gs://${BUCKET_NAME}" --member="${SA_MEMBER}" --role="roles/storage.objectAdmin" --project="${PROJECT_ID}" --quiet >/dev/null
+for ROLE in roles/datastore.user roles/logging.logWriter roles/cloudtrace.agent; do
+  gcloud projects add-iam-policy-binding "${PROJECT_ID}" --member="${SA_MEMBER}" --role="${ROLE}" --quiet >/dev/null 2>&1 || echo "Warning: could not bind ${ROLE} to ${ACTIVE_SA}."
+done
 
-echo ""
-echo "Setup complete."
+echo "5/6 Ensuring Artifact Registry cleanup policy on ${ARTIFACT_REPO}..."
+# Create repository if absent, then keep 5 newest tags and delete images older than 7 days.
+if ! gcloud artifacts repositories describe "${ARTIFACT_REPO}" --location="${REGION}" --project="${PROJECT_ID}" --format="value(name)" --quiet >/dev/null 2>&1; then
+  gcloud artifacts repositories create "${ARTIFACT_REPO}" --repository-format=docker --location="${REGION}" --project="${PROJECT_ID}" --quiet || echo "Warning: AR create skipped."
+fi
+gcloud artifacts repositories set-cleanup-policies "${ARTIFACT_REPO}" --location="${REGION}" --policy="${AR_POLICY_FILE}" --project="${PROJECT_ID}" --quiet || echo "Warning: AR cleanup policy skipped."
+
+echo "6/6 Setup complete."
+echo "  PROJECT_ID=${PROJECT_ID}"
+echo "  RUNTIME_SA=${ACTIVE_SA}"
 echo "  STORAGE_BACKEND=gcp"
 echo "  GCS_BUCKET_NAME=${BUCKET_NAME}"
 echo "  FIRESTORE_DATABASE=${FIRESTORE_DATABASE}"

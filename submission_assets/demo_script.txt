@@ -1,0 +1,24 @@
+RxBridge AI — 106.5s Flagship Demo Narration Script (Gemini 4 Sprints Hyderabad)
+Voice: en-US-GuyNeural (48kHz stereo) | Music: Minimalist ambient bed (-22 dB under voice)
+Live URL: https://rxbridge-ai-441597538998.asia-south1.run.app
+
+[00:00.25 – 00:17.41] BEAT 1 — THE LETHAL HOOK
+In India, a third of seniors juggle five or more daily prescriptions. Illegible shorthand, hidden brand overlaps, and pharmacy mismatches turn everyday pills into preventable harm. Meet RxBridge AI — a human-in-the-loop clinical safety bridge powered by Gemini.
+
+[00:17.95 – 00:35.04] BEAT 2 — MULTIMODAL EXTRACTION & HARD HITL GATE
+Gemini Vision extracts every medication with spatial bounding boxes and confidence scores. When handwriting is unclear — like this smudged Augmentin at 62 percent confidence — RxBridge physically locks the workflow on both UI and backend until a human zooms in and explicitly confirms.
+
+[00:35.55 – 01:00.63] BEAT 3 — INDIAN FDC MOLECULE MATH & BLISTER STRIP CROSS-MATCH
+Next, Google ADK decomposes Indian brands and fixed-dose combinations into active generic molecules — catching 3,775 milligrams of hidden Paracetamol across Dolo, Calpol, and Combiflam, backed by live OpenFDA and NLEM citations. Scan physical blister strips, and RxBridge immediately catches pharmacy dispensing mismatches like 1000 SR handed out for a 500 milligram order.
+
+[01:01.15 – 01:14.54] BEAT 4 — EXOTIC REAL-WORLD CLINICAL EDGE CASES
+And it works on real-world clinical edge cases — excluding crossed-out drugs, isolating once-weekly Methotrexate, preserving steroid tapers and insulin IU units, and neutralizing prompt injections written directly onto prescriptions.
+
+[01:15.05 – 01:30.22] BEAT 5 — SENIOR ACCESSIBILITY & MULTILINGUAL GEMINI LIVE VOICE
+One tap switches to Senior Large-Text Mode and opens our Gemini Live voice guide in Telugu, Hindi, Tamil, or English — answering real follow-up questions grounded strictly in the verified care plan, without ever diagnosing or telling a patient to stop medication unilaterally.
+
+[01:30.75 – 01:45.41] BEAT 6 — INTEROPERABILITY, ZERO-PII PRIVACY & CLOUD ARCHITECTURE
+Export an ABDM-ready FHIR R4 bundle, or hard-wipe all Firestore and Cloud Storage records in one click. Deployed live on Google Cloud Run with an 18-out-of-18 safety and prompt-injection eval suite — try RxBridge AI live right now.
+
+[01:45.41 – 01:46.50] END CARD HOLD
+RxBridge AI | Live on Google Cloud Run · No Login Required | https://rxbridge-ai-441597538998.asia-south1.run.app

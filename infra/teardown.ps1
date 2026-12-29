@@ -10,10 +10,10 @@
 param(
     [switch]$Confirm,
     [switch]$DeleteService,
-    [string]$ProjectId = "gemini-sprints26hyd-1338",
+    [string]$ProjectId = "gdp-event-5oh2qd",
     [string]$Region = "asia-south1",
     [string]$ServiceName = "rxbridge-ai",
-    [string]$BucketName = "rxbridge-uploads-gemini-sprints26hyd-1338",
+    [string]$BucketName = "rxbridge-uploads-gdp-event-5oh2qd",
     [string]$ArtifactRepo = "cloud-run-source-deploy"
 )
 

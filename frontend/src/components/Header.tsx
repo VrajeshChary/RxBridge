@@ -1,9 +1,5 @@
-import {
-  Check,
-  Trash2,
-  Type,
-  EyeOff,
-} from "lucide-react";
+import { Check, EyeOff, Trash2, Type } from "lucide-react";
+import { motion, useScroll, useSpring } from "framer-motion";
 import type {
   AppMode,
   ScenarioId,
@@ -11,6 +7,7 @@ import type {
   WorkflowStep,
 } from "../types/rx";
 import { DEMO_SCENARIO_LABELS } from "../lib/domain";
+import { SPRING_SNAPPY } from "../lib/motion";
 
 export interface HeaderProps {
   mode: AppMode | null;
@@ -35,10 +32,10 @@ const SCENARIO_ORDER: readonly ScenarioId[] = [
 ];
 
 const STEPS: ReadonlyArray<{ id: WorkflowStep; num: string; label: string }> = [
-  { id: "upload", num: "1", label: "Upload" },
-  { id: "audit", num: "2", label: "Audit Room" },
-  { id: "plan", num: "3", label: "Care Plan" },
-  { id: "voice", num: "4", label: "Voice Guide" },
+  { id: "upload", num: "01", label: "Upload" },
+  { id: "audit", num: "02", label: "Audit Room" },
+  { id: "plan", num: "03", label: "Care Plan" },
+  { id: "voice", num: "04", label: "Voice Guide" },
 ];
 
 export function Header({
@@ -56,6 +53,13 @@ export function Header({
   onWipeData,
   onGoHome,
 }: HeaderProps) {
+  const { scrollYProgress } = useScroll();
+  const progressScaleX = useSpring(scrollYProgress, {
+    stiffness: 320,
+    damping: 36,
+    restDelta: 0.001,
+  });
+
   function isStepEnabled(step: WorkflowStep): boolean {
     switch (step) {
       case "upload":
@@ -91,19 +95,19 @@ export function Header({
   }
 
   return (
-    <header className="no-print border-b border-border bg-canvas/95 backdrop-blur-sm lg:sticky lg:top-0 lg:z-40">
+    <header className="sticky top-0 z-40 border-b border-border bg-white/85 backdrop-blur-md no-print">
       {/* Row 1: Brand, status pill, accessibility & privacy controls */}
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:gap-3 sm:px-6 sm:py-3 lg:px-8">
+      <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-2 px-5 py-2.5 md:px-10 md:py-3">
         <button
           type="button"
           onClick={onGoHome}
-          className="group flex items-center gap-3 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+          className="group flex min-h-[44px] items-center gap-3 text-left transition-transform duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
         >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-ink text-canvas transition-colors group-hover:bg-teal">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-ink text-canvas transition-colors duration-150 group-hover:bg-teal">
             <svg
               viewBox="0 0 24 24"
               fill="none"
-              className="h-5 w-5"
+              className="h-4 w-4"
               aria-hidden="true"
             >
               <path
@@ -120,16 +124,16 @@ export function Header({
               />
             </svg>
           </span>
-          <div className="flex items-center gap-2">
-            <span className="text-[1.05rem] font-semibold tracking-[-0.02em] text-ink">
+          <div className="flex items-center gap-2.5">
+            <span className="font-display text-[1.05rem] font-semibold tracking-[-0.025em] text-ink">
               RxBridge AI
             </span>
             {mode !== null && (
               <span
                 className={
                   mode === "live"
-                    ? "inline-flex items-center gap-1.5 rounded-full border border-teal/30 bg-teal-tint px-2 py-0.5 text-[0.7rem] font-semibold uppercase tracking-wide text-teal-dark"
-                    : "inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-surface px-2 py-0.5 text-[0.7rem] font-semibold uppercase tracking-wide text-ink-muted"
+                    ? "inline-flex items-center gap-1.5 rounded-sm border border-teal/40 bg-teal-tint px-2 py-0.5 font-mono text-[0.68rem] font-medium uppercase tracking-[0.08em] text-teal-dark tabular-nums"
+                    : "inline-flex items-center gap-1.5 rounded-sm border border-border-strong bg-surface px-2 py-0.5 font-mono text-[0.68rem] font-medium uppercase tracking-[0.08em] text-ink-muted tabular-nums"
                 }
                 data-testid="mode-pill"
               >
@@ -152,10 +156,10 @@ export function Header({
             onClick={onToggleLargeText}
             aria-pressed={largeText}
             data-testid="toggle-large-text"
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[0.8rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
+            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-sm border px-3 py-1.5 text-[0.8rem] font-medium transition-colors duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
               largeText
                 ? "border-ink bg-ink text-canvas"
-                : "border-border bg-canvas text-ink hover:bg-surface"
+                : "border-border bg-canvas text-ink hover:border-teal"
             }`}
           >
             <Type className="h-3.5 w-3.5" aria-hidden="true" />
@@ -168,17 +172,17 @@ export function Header({
             aria-pressed={ephemeral}
             data-testid="toggle-ephemeral"
             title="Auto-wipe uploaded files and session state when you close this tab"
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[0.8rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
+            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-sm border px-3 py-1.5 text-[0.8rem] font-medium transition-colors duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
               ephemeral
                 ? "border-teal bg-teal-tint text-teal-dark"
-                : "border-border bg-canvas text-ink-muted hover:bg-surface hover:text-ink"
+                : "border-border bg-canvas text-ink-muted hover:border-teal hover:text-ink"
             }`}
           >
             <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="hidden sm:inline">Ephemeral Session</span>
             <span className="sm:hidden">Ephemeral</span>
             <span
-              className={`ml-0.5 rounded px-1.5 py-0.5 text-[0.65rem] font-semibold uppercase ${
+              className={`ml-0.5 rounded-sm px-1.5 py-0.5 font-mono text-[0.62rem] font-medium uppercase tabular-nums ${
                 ephemeral
                   ? "bg-teal text-canvas"
                   : "bg-surface-muted text-ink-subtle"
@@ -194,7 +198,7 @@ export function Header({
               onClick={onWipeData}
               disabled={isWiping}
               data-testid="wipe-patient-data"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-crimson-border/50 bg-crimson-fill/60 px-3 py-1.5 text-[0.8rem] font-semibold text-crimson transition-colors hover:bg-crimson hover:text-canvas disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-sm border border-crimson-border/50 bg-crimson-fill/60 px-3 py-1.5 text-[0.8rem] font-semibold text-crimson transition-colors duration-150 hover:border-crimson hover:bg-crimson hover:text-canvas active:scale-[0.98] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{isWiping ? "Wiping..." : "Wipe Patient Data"}</span>
@@ -205,11 +209,11 @@ export function Header({
 
       {/* Row 2: Persistent 4-step workflow stepper + Judge Demo bar */}
       <div className="border-t border-border bg-surface/80">
-        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-2 sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-[1360px] flex-col gap-2 px-5 py-2 md:px-10 xl:flex-row xl:items-center xl:justify-between">
           {/* 4-step horizontal stepper */}
           <nav
             aria-label="Workflow steps"
-            className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5"
+            className="flex flex-wrap items-center gap-x-1 gap-y-1"
           >
             {STEPS.map((step, idx) => {
               const isActive = activeStep === step.id;
@@ -217,34 +221,42 @@ export function Header({
               const done = isStepComplete(step.id);
 
               return (
-                <div key={step.id} className="flex items-center shrink-0">
+                <div key={step.id} className="flex shrink-0 items-center">
                   <button
                     type="button"
                     disabled={!enabled}
                     onClick={() => onSelectStep(step.id)}
                     aria-current={isActive ? "step" : undefined}
                     data-testid={`step-${step.id}`}
-                    className={`inline-flex items-center gap-2 rounded-md px-2.5 py-1.5 text-[0.8rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal ${
+                    className={`relative inline-flex min-h-[36px] items-center gap-2 border border-transparent px-2.5 py-1.5 text-[0.8rem] font-medium transition-colors duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal ${
                       isActive
-                        ? "bg-canvas text-ink ring-1 ring-border-strong"
+                        ? "text-ink"
                         : done
-                          ? "text-teal-dark hover:bg-canvas/70"
+                          ? "text-teal-dark hover:text-ink"
                           : enabled
-                            ? "text-ink-muted hover:bg-canvas/70 hover:text-ink"
-                            : "cursor-not-allowed text-ink-subtle/60"
+                            ? "text-ink-muted hover:border-teal/40 hover:text-ink"
+                            : "cursor-not-allowed text-ink-faint"
                     }`}
                   >
+                    {isActive && (
+                      <motion.span
+                        layoutId="header-step-active"
+                        transition={SPRING_SNAPPY}
+                        aria-hidden="true"
+                        className="absolute inset-x-0 bottom-0 h-[2px] bg-teal"
+                      />
+                    )}
                     <span
-                      className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[0.7rem] font-semibold tabular-nums ${
+                      className={`inline-flex h-5 items-center justify-center font-mono text-[0.68rem] font-medium tabular-nums ${
                         isActive
-                          ? "bg-teal text-canvas"
+                          ? "text-teal-dark"
                           : done
-                            ? "bg-teal-tint text-teal-dark ring-1 ring-teal/30"
-                            : "bg-surface-muted text-ink-subtle"
+                            ? "text-teal"
+                            : "text-ink-subtle"
                       }`}
                     >
                       {done && !isActive ? (
-                        <Check className="h-3 w-3" aria-hidden="true" />
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
                       ) : (
                         step.num
                       )}
@@ -253,7 +265,7 @@ export function Header({
                   </button>
                   {idx < STEPS.length - 1 && (
                     <span
-                      className="mx-1 hidden h-px w-4 bg-border-strong/70 sm:inline-block"
+                      className="mx-1 hidden h-px w-3 bg-border-strong/70 sm:inline-block"
                       aria-hidden="true"
                     />
                   )}
@@ -263,9 +275,9 @@ export function Header({
           </nav>
 
           {/* 1-click Judge Demo scenario switcher */}
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5">
-            <span className="shrink-0 pr-1 text-[0.7rem] font-semibold uppercase tracking-wider text-ink-subtle">
-              Judge demo:
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="shrink-0 pr-1 font-mono text-[0.66rem] font-medium uppercase tracking-[0.1em] text-ink-subtle">
+              Judge demo
             </span>
             {SCENARIO_ORDER.map((id) => {
               const meta = DEMO_SCENARIO_LABELS[id];
@@ -278,14 +290,24 @@ export function Header({
                   disabled={isLoadingScenario !== null}
                   onClick={() => onLaunchDemo(id)}
                   data-testid={`header-demo-${id}`}
-                  className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-md border px-2.5 py-1 text-[0.75rem] font-medium transition-colors disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal ${
+                  className={`relative inline-flex min-h-[34px] shrink-0 items-center whitespace-nowrap rounded-sm border px-2.5 py-1 text-[0.75rem] font-medium transition-colors duration-150 active:scale-[0.98] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal ${
                     isCurrent
                       ? "border-teal bg-teal-tint text-teal-dark"
-                      : "border-border bg-canvas text-ink hover:border-border-strong hover:bg-surface-muted"
+                      : "border-border bg-canvas text-ink hover:border-teal"
                   }`}
                 >
-                  <span>
-                    {isBusy ? "Loading..." : `${meta.shortTitle}: ${meta.chipTitle}`}
+                  {isCurrent && (
+                    <motion.span
+                      layoutId="header-demo-active"
+                      transition={SPRING_SNAPPY}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-sm border border-teal bg-teal-tint/60"
+                    />
+                  )}
+                  <span className="relative z-10">
+                    {isBusy
+                      ? "Loading..."
+                      : `${meta.shortTitle}: ${meta.chipTitle}`}
                   </span>
                 </button>
               );
@@ -293,6 +315,14 @@ export function Header({
           </div>
         </div>
       </div>
+
+      {/* 2px scroll-linked progress hairline pinned to bottom edge */}
+      <motion.div
+        data-testid="scroll-progress-hairline"
+        aria-hidden="true"
+        style={{ scaleX: progressScaleX }}
+        className="pointer-events-none absolute right-0 bottom-0 left-0 h-[2px] origin-left bg-teal"
+      />
     </header>
   );
 }

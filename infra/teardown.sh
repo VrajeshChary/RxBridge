@@ -3,10 +3,10 @@ set -euo pipefail
 
 CONFIRM=0
 DELETE_SERVICE=0
-PROJECT_ID="${PROJECT_ID:-gemini-sprints26hyd-1338}"
+PROJECT_ID="${PROJECT_ID:-gdp-event-5oh2qd}"
 REGION="${REGION:-asia-south1}"
 SERVICE_NAME="${SERVICE_NAME:-rxbridge-ai}"
-BUCKET_NAME="${BUCKET_NAME:-rxbridge-uploads-gemini-sprints26hyd-1338}"
+BUCKET_NAME="${BUCKET_NAME:-rxbridge-uploads-gdp-event-5oh2qd}"
 ARTIFACT_REPO="${ARTIFACT_REPO:-cloud-run-source-deploy}"
 
 while [[ $# -gt 0 ]]; do
